@@ -11,6 +11,8 @@ export type Content = {
   description: string
   /** Live picture, status, badges and activity. The account has to be in discord.gg/lanyard. */
   discord?: { id: string; handle: string }
+  /** Worn on avatar.webp while Discord has nothing to show: the address of one of its decorations. */
+  decoration?: string
   /** Shows your time next to the line, as in "14:20 in Lisbon". */
   place?: { name: string; zone: string }
   contacts: Contact[]

@@ -2,10 +2,12 @@ import type { Content } from '../src/content'
 
 // Copy this folder to me/ and make it yours. src/content.ts explains every field.
 export const content: Content = {
-  name: 'Your name',
-  line: 'One line about you.',
+  name: 'Kitty',
+  line: 'Full stack napper.',
   address: 'https://example.com',
   description: 'What you make, in a sentence somebody would click on.',
+  decoration: 'https://cdn.discordapp.com/avatar-decoration-presets/a_d3da36040163ee0f9176dfe7ced45cdc.png?size=160&passthrough=true',
+  // for your live Discord picture, status and badges instead:
   // discord: { id: 'your user id', handle: 'your name there' },
   place: { name: 'Lisbon', zone: 'Europe/Lisbon' },
   contacts: [

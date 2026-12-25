@@ -77,4 +77,4 @@ The visitor count and cursors come from a Durable Object. To have them while dev
 
 ## License
 
-[MIT](LICENSE). The logos in `src/assets/logos` belong to their owners. The example plays Big Buck Bunny and Sintel by the Blender Foundation, CC BY 3.0.
+[MIT](LICENSE). The logos in `src/assets/logos` belong to their owners. The example's songs and covers are by [Broke For Free](https://brokeforfree.bandcamp.com), CC BY 4.0.

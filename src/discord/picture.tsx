@@ -24,7 +24,7 @@ export function useAvatar(presence: Presence | null) {
 
 /** Discord's 56px avatar: the picture, its decoration at 1.2 times the size, and the status in the corner. */
 export function Picture({ avatar, presence }: { avatar: string | null; presence: Presence | null }) {
-  const decoration = useLoaded(presence?.decoration)
+  const decoration = useLoaded(presence ? presence.decoration : content.discord ? null : content.decoration)
   // the intro waits until both really move, so a gif gets to play in it
   const complete = avatar === saved || (presence !== null && avatar === presence.avatar && decoration === presence.decoration)
 
