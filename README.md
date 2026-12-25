@@ -106,4 +106,8 @@ It only goes out if lint, types, tests and the build pass.
 
 ## License
 
-[MIT](LICENSE). Logos belong to their owners. The example's songs and covers are by [Broke For Free](https://brokeforfree.bandcamp.com), CC BY 4.0.
+[MIT](LICENSE) for the code. Not covered by it:
+
+- The logos belong to their owners.
+- "Over" in the screenshots, cover included, belongs to PureSnow.
+- The two songs in `example/` and their covers are by [Broke For Free](https://brokeforfree.bandcamp.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
