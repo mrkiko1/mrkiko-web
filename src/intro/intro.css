@@ -1,0 +1,275 @@
+/* An overlay for the first visit. index.html sets data-intro before the first paint, and leaves it out under reduced motion. */
+.intro {
+  display: none;
+}
+
+[data-intro] .intro {
+  --size: min(840px, 100vw - 48px);
+  --radius: calc(var(--size) / 6.2832);
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: block;
+  overflow: clip;
+  background: var(--color-background);
+  /* should the script never arrive, the page still does */
+  animation: intro-over 1ms 9s forwards;
+
+  @media (width < 40rem) {
+    --size: calc(100vw - 24px);
+    --radius: calc(var(--size) / 3.1416);
+  }
+}
+
+[data-intro="land"] .intro {
+  background: none;
+  pointer-events: none;
+}
+
+/* below the screen, so nothing counts as seen before the intro is over */
+[data-intro="load"] main > section {
+  animation: intro-wait 9s;
+}
+
+@keyframes intro-wait {
+  from,
+  to {
+    translate: 0 100vh;
+  }
+}
+
+@keyframes intro-over {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* an empty disc until Discord has sent the picture */
+.intro-picture {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: 96px;
+  height: 96px;
+  margin: -48px;
+  animation: intro-in 620ms var(--ease-glide) backwards;
+
+  & > div {
+    width: 100%;
+    height: 100%;
+    overflow: clip;
+    background: var(--color-card);
+    border-radius: 50%;
+  }
+
+  & img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    animation: intro-face 420ms var(--ease-glide);
+  }
+
+  /* how much of the page is there */
+  & svg {
+    position: absolute;
+    inset: -9px;
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    rotate: -90deg;
+    transition:
+      opacity 180ms ease-out,
+      scale 320ms var(--ease-glide);
+  }
+
+  & circle {
+    stroke: rgb(255 255 255 / 0.1);
+  }
+
+  & circle + circle {
+    stroke: var(--color-foreground);
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - var(--share));
+    transition: stroke-dashoffset 420ms var(--ease-glide);
+  }
+}
+
+@keyframes intro-face {
+  from {
+    opacity: 0;
+    scale: 1.25;
+  }
+}
+
+@keyframes intro-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+/* comes up spinning, and turns once more while everything loads */
+.intro-wheel {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  animation: intro-roll 1300ms var(--ease-smooth) both;
+}
+
+@keyframes intro-roll {
+  from {
+    rotate: -120deg;
+  }
+}
+
+.intro-turn {
+  rotate: calc(var(--share) * 360deg);
+  transition: rotate 900ms var(--ease-glide);
+}
+
+.intro-spoke {
+  --turn: var(--wide);
+  --order: var(--wide-order);
+  position: absolute;
+  transform: rotate(var(--turn)) translateY(calc(var(--radius) * -1)) rotate(calc(var(--turn) * -1));
+
+  @media (width < 40rem) {
+    --turn: var(--narrow);
+    --order: var(--narrow-order);
+  }
+}
+
+/* A tile like an app's, so sixteen very different logos make one even ring. It keeps upright while the wheel turns. */
+.intro-tile {
+  position: absolute;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  translate: -50% -50%;
+  rotate: calc(var(--share) * -360deg);
+  background: var(--color-card);
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px var(--color-border);
+  transition: rotate 900ms var(--ease-glide);
+  animation: intro-out 760ms calc(80ms + var(--order) * 16ms) var(--ease-smooth) backwards;
+
+  @media (width < 40rem) {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  & > img {
+    opacity: 0.4;
+    filter: grayscale(1);
+    transition:
+      opacity 260ms ease-out,
+      filter 260ms ease-out;
+  }
+
+  [data-lit] > & > img {
+    opacity: 1;
+    filter: grayscale(0);
+  }
+}
+
+/* out from behind the picture */
+@keyframes intro-out {
+  from {
+    opacity: 0;
+    transform: translate(calc(sin(var(--turn)) * var(--radius) * -1), calc(cos(var(--turn)) * var(--radius))) scale(0.3);
+  }
+}
+
+/* The landing. The overlay carries the logos and the picture home, everything else follows on its own. */
+[data-intro="land"] {
+  & .intro-wheel {
+    animation: none;
+  }
+
+  /* the flight takes over from wherever the wheel has got to */
+  & :is(.intro-turn, .intro-tile) {
+    rotate: none;
+    transition: none;
+  }
+
+  /* the tiles stay behind, only the logos land */
+  & .intro-tile {
+    background: transparent;
+    box-shadow: 0 0 0 1px transparent;
+    transition:
+      background-color 420ms 160ms ease-out,
+      box-shadow 420ms 160ms ease-out;
+  }
+
+  & .intro-picture svg {
+    opacity: 0;
+    scale: 1.3;
+  }
+
+  & :is([data-intro-logos], [data-intro-picture]) {
+    visibility: hidden;
+  }
+
+  & [data-intro-words] {
+    mask-image: linear-gradient(90deg, #000 33%, #0000 66%);
+    mask-size: 300% 100%;
+    animation: intro-words 800ms 480ms var(--ease-smooth) backwards;
+  }
+
+  & [data-intro-contacts] > li {
+    animation: intro-pop 460ms var(--ease-glide) backwards;
+
+    &:nth-child(1) {
+      animation-delay: 480ms;
+    }
+    &:nth-child(2) {
+      animation-delay: 520ms;
+    }
+    &:nth-child(3) {
+      animation-delay: 560ms;
+    }
+    &:nth-child(4) {
+      animation-delay: 600ms;
+    }
+  }
+
+  & main > section {
+    animation: intro-rise 940ms var(--ease-smooth) backwards;
+
+    &:nth-of-type(1) {
+      animation-delay: 200ms;
+    }
+    &:nth-of-type(2) {
+      animation-delay: 280ms;
+    }
+    &:nth-of-type(n + 3) {
+      animation-delay: 360ms;
+    }
+  }
+}
+
+/* out from behind the picture */
+@keyframes intro-words {
+  from {
+    translate: -36px;
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@keyframes intro-pop {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+
+@keyframes intro-rise {
+  from {
+    translate: 0 90vh;
+  }
+}

@@ -1,0 +1,11 @@
+node_modules
+dist
+.moon/cache
+.wrangler
+.env*
+.dev.vars*
+worker/worker-configuration.d.ts
+.DS_Store
+
+# your own content
+/me

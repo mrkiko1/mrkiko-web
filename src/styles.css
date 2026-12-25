@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans";
+@import "./corners.css";
+
+/* the site is dark whatever the visitor's system says, and shadcn's dark: styles have to know */
+@custom-variant dark (&);
+
+@theme static {
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+
+  /* shadcn's names */
+  --color-background: #161618;
+  --color-foreground: #ededef;
+  --color-card: #1e1e21;
+  --color-card-foreground: #ededef;
+  --color-popover: #1e1e21;
+  --color-popover-foreground: #ededef;
+  --color-primary: #ededef;
+  --color-primary-foreground: #161618;
+  --color-secondary: #1e1e21;
+  --color-secondary-foreground: #ededef;
+  --color-muted: #1e1e21;
+  --color-muted-foreground: #ababb3;
+  --color-accent: #252529;
+  --color-accent-foreground: #ededef;
+  --color-active: #2e2e33;
+  --color-border: rgb(255 255 255 / 0.12);
+  --color-border-hover: rgb(255 255 255 / 0.19);
+  --color-border-active: rgb(255 255 255 / 0.26);
+  --color-input: rgb(255 255 255 / 0.12);
+  --color-ring: #ababb3;
+
+  /* a card, what sits 12px inside it, and a control 8px inside that: each corner is the next one plus the gap */
+  --corner-card: 28px;
+  --corner-inner: 16px;
+  --corner-control: 8px;
+
+  /* glide answers the pointer: it starts at once and never swings past. pop is the same with a little life, for logos and buttons. */
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* smooth is for things that travel on their own: Apple's spring without a bounce (src/spring.ts), stretched over any duration */
+  /* biome-ignore format: one curve, one line */
+  --ease-smooth: linear(0, 0.005 1.1%, 0.029 2.8%, 0.076 4.9%, 0.144 7.2%, 0.227 9.8%, 0.319 12.5%, 0.414 15.4%, 0.506 18.4%, 0.591 21.6%, 0.667 24.9%, 0.734 28.3%, 0.791 31.9%, 0.837 35.5%, 0.875 39.2%, 0.906 43.1%, 0.929 47%, 0.948 51%, 0.962 55.1%, 0.972 59.2%, 0.98 63.5%, 0.986 67.8%, 0.99 72.2%, 0.993 76.7%, 0.995 81.2%, 0.997 85.8%, 0.998 90.5%, 0.998 95.2%, 1);
+}
+
+/* The playing song's own colour (src/tab.ts). Registered, so it glides from one song to the next. */
+@property --song {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ededef;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    transition: --song 700ms ease-out;
+    scrollbar-color: #48484e transparent;
+  }
+
+  body {
+    @apply bg-background font-sans text-base text-foreground antialiased;
+  }
+
+  ::selection {
+    background-color: var(--song);
+    color: var(--color-background);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      /* biome-ignore lint/complexity/noImportantStyles: has to beat every utility */
+      transition-duration: 0s !important;
+      /* biome-ignore lint/complexity/noImportantStyles: has to beat every utility */
+      animation: none !important;
+    }
+  }
+}
+
+/* A logo grows when its button is hovered, focused or tapped: a springy way in, a quicker way out. */
+@utility pop {
+  transition: scale 200ms var(--ease-glide);
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(a, button):is(:hover, :focus-visible) > & {
+      scale: 1.2;
+      transition: scale 280ms var(--ease-pop);
+    }
+  }
+}
+
+/* What Discord sends late, the decoration and the status, pops onto the picture, and after the landing at the earliest. */
+.late {
+  transition:
+    scale 360ms var(--ease-pop),
+    opacity 160ms ease-out;
+
+  @starting-style {
+    opacity: 0;
+    scale: 0.6;
+  }
+
+  [data-intro] & {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+/* Titles and cards pop in once they are well inside the screen (src/arrival.ts), so nobody scrolls past the moment. */
+[data-arrival] {
+  --below: 28px;
+  --small: 1;
+
+  &:is(article) {
+    --below: 96px;
+    --small: 0.86;
+  }
+}
+
+[data-arrival="waiting"] {
+  opacity: 0;
+  scale: var(--small);
+  translate: 0 var(--below);
+}
+
+[data-arrival="now"] {
+  animation: arrival 900ms calc(var(--order) * 110ms) var(--ease-smooth) backwards;
+}
+
+@keyframes arrival {
+  from {
+    opacity: 0;
+    scale: var(--small);
+    translate: 0 var(--below);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@media print {
+  [data-arrival] {
+    opacity: 1;
+    scale: 1;
+    translate: none;
+  }
+}

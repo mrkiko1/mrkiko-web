@@ -1,0 +1,10 @@
+/* The film comes up over its own first frame, so the picture seems to wake up. */
+.preview video {
+  opacity: 0;
+  transition: opacity 240ms ease-out;
+
+  &[data-on] {
+    opacity: 1;
+    transition-duration: 120ms;
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "portfolio",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  // your own domain, once it is on Cloudflare:
+  // "routes": [{ "pattern": "example.com", "custom_domain": true }],
+  // files don't run the Worker, except films, which Safari wants in pieces
+  "assets": { "directory": "dist", "binding": "FILES", "run_worker_first": ["/here", "/assets/*.mp4"] },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

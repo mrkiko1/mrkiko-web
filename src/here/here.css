@@ -1,0 +1,76 @@
+/* Other people's pointers, over the page they are on. They float above everything and get in nobody's way. */
+.pointers {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 30;
+  width: 0;
+  height: 100%;
+  pointer-events: none;
+
+  & > div {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    opacity: 0.85;
+    transition: opacity 280ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    &[data-gone] {
+      opacity: 0;
+    }
+  }
+
+  & path {
+    fill: currentcolor;
+  }
+
+  [data-intro] & {
+    visibility: hidden;
+  }
+}
+
+.here {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 32px;
+  padding-inline: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  pointer-events: none;
+  background: var(--color-card);
+  transition:
+    opacity 200ms ease-out,
+    translate 420ms var(--ease-smooth);
+
+  @starting-style {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  [data-intro] & {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  & > svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* above the dock where both don't fit side by side */
+  @media (width < 60rem) {
+    :root:has(.dock[data-on]) & {
+      translate: 0 -92px;
+    }
+  }
+}

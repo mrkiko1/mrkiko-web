@@ -1,0 +1,41 @@
+/*
+Apple's continuous corner, drawn by the browser. --corner is Apple's corner radius: its curve runs
+1.52866483 times that into each edge, and superellipse(1.7) passes through the same middle point.
+Browsers without corner-shape get plain rounded corners.
+*/
+@utility corner-apple {
+  overflow: clip;
+  border-radius: var(--corner);
+
+  @supports (corner-shape: superellipse(1.7)) {
+    border-radius: calc(var(--corner) * 1.52866483);
+    corner-shape: superellipse(1.7);
+  }
+}
+
+/* A card's edge: a hairline all the way round the outside, and the faintest lift. It follows the curve. */
+@utility ring {
+  box-shadow:
+    0 0 0 1px var(--edge, var(--color-border)),
+    0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+/* A 1px border on top of the content, along the same curve, for pictures. */
+@utility edge {
+  position: relative;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    content: "";
+    border: 1px solid var(--edge, var(--color-border));
+    border-radius: inherit;
+    transition: border-color 150ms ease-out;
+
+    @supports (corner-shape: superellipse(1.7)) {
+      corner-shape: inherit;
+    }
+  }
+}

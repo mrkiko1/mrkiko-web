@@ -1,0 +1,112 @@
+/* The cover is a glossy print that leans with the mouse. src/music/tilt.ts says where the mouse is and how lit the print is. */
+.sleeve {
+  --x: 0;
+  --y: 0;
+  --lit: 0;
+  position: relative;
+  perspective: 900px;
+
+  /* what it throws on the card once it lifts off */
+  &::before {
+    position: absolute;
+    inset: 16px 12px 0;
+    content: "";
+    border-radius: var(--corner-inner);
+    box-shadow:
+      0 10px 16px rgb(0 0 0 / 0.3),
+      0 22px 44px rgb(0 0 0 / 0.42);
+    opacity: var(--lit);
+  }
+}
+
+.sleeve-frame {
+  transform: rotateX(calc(var(--y) * -7deg)) rotateY(calc(var(--x) * 7deg)) scale(calc(1 + var(--lit) * 0.04));
+  transition:
+    width 900ms var(--ease-smooth),
+    scale 240ms var(--ease-glide);
+
+  .sleeve:active & {
+    scale: 0.97;
+  }
+}
+
+/* the picture lies a little behind its frame, so it shifts against it */
+.sleeve-depth {
+  transform: translate(calc(var(--x) * -5px), calc(var(--y) * -5px)) scale(calc(1 + var(--lit) * 0.06));
+}
+
+/* A lamp far above it: far wider than the cover and barely there, so it reads as light on paper and never as a spot. */
+.sleeve-gloss {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: clip;
+  pointer-events: none;
+  opacity: var(--lit);
+
+  &::before {
+    position: absolute;
+    inset: -140%;
+    content: "";
+    background: radial-gradient(
+      closest-side,
+      rgb(255 255 255 / 0.13),
+      rgb(255 255 255 / 0.115) 16%,
+      rgb(255 255 255 / 0.08) 34%,
+      rgb(255 255 255 / 0.04) 56%,
+      rgb(255 255 255 / 0.012) 78%,
+      transparent
+    );
+    transform: translate(calc(var(--x) * 14%), calc(var(--y) * 14%));
+  }
+}
+
+/* the words change the way the covers slide */
+@keyframes words-in {
+  from {
+    translate: calc(var(--way) * 32px);
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+@keyframes words-out {
+  to {
+    translate: calc(var(--way) * -32px);
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+@keyframes spokes {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Sixteen and a half units is the step from one arrow to the next. */
+@keyframes skip-in {
+  from {
+    scale: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes skip-on {
+  to {
+    translate: 16.5px 0;
+  }
+}
+
+@keyframes skip-out {
+  to {
+    scale: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop {
+  from {
+    opacity: 0;
+  }
+}

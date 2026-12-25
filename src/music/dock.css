@@ -1,0 +1,72 @@
+/* Follows the scroll at the bottom of the screen. The page keeps room for it below the footer, so it never covers the end. */
+.dock {
+  /* the card's corner would round off something this low completely */
+  --corner: var(--corner-inner);
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  z-index: 35;
+  isolation: isolate;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: min(560px, 100% - 24px);
+  height: 80px;
+  padding: 8px;
+  color: #fff;
+  background: var(--color-card);
+  opacity: 0;
+  translate: -50% 112px;
+  scale: 0.94;
+  transition:
+    translate 320ms var(--ease-smooth),
+    scale 320ms var(--ease-smooth),
+    opacity 160ms 60ms ease-in;
+
+  &[data-on] {
+    opacity: 1;
+    translate: -50%;
+    scale: 1;
+    transition:
+      translate 720ms var(--ease-smooth),
+      scale 720ms var(--ease-smooth),
+      opacity 160ms ease-out;
+  }
+}
+
+/* the cover, so soft that only its colours are left */
+.dock-glow {
+  position: absolute;
+  inset: -30px;
+  width: calc(100% + 60px);
+  max-width: none;
+  height: calc(100% + 60px);
+  object-fit: cover;
+  filter: blur(16px);
+  opacity: 0;
+  transition: opacity 900ms ease-out;
+
+  &[data-now] {
+    opacity: 1;
+  }
+}
+
+/* the song's bar between its times, which phones have no room for */
+.dock-song {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 18px;
+
+  & > span {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    color: rgb(255 255 255 / 0.8);
+    font-variant-numeric: tabular-nums;
+
+    @media (width < 40rem) {
+      display: none;
+    }
+  }
+}

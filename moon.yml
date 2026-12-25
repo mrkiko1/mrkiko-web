@@ -1,0 +1,37 @@
+language: "typescript"
+fileGroups:
+  app: ["src/**/*", "example/**/*", "me/**/*", "scripts/**/*", "worker/**/*", "wrangler.jsonc", "index.html", "vite.config.ts", "tsconfig.json", "components.json", "package.json", "bun.lock"]
+tasks:
+  dev:
+    command: "bun run vite"
+    preset: "server"
+  here:
+    script: "bun run wrangler dev --port 4400 --var ORIGIN:http://localhost:5173"
+    preset: "server"
+  build:
+    script: "bun run vite build && bun run vite build --ssr src/server.tsx --outDir node_modules/.prerender && bun scripts/prerender.ts"
+    inputs: ["@group(app)"]
+    outputs: ["dist"]
+  preview:
+    command: "bun run vite preview"
+    deps: ["~:build"]
+    preset: "server"
+  typecheck:
+    script: "bun run wrangler types worker/worker-configuration.d.ts --include-env=false && bun run tsc -p tsconfig.json && bun run tsc -p worker"
+    inputs: ["@group(app)", "tests/**/*"]
+  test:
+    command: "bun test"
+    # the Worker is tested with the real files
+    deps: ["~:build"]
+    inputs: ["@group(app)", "tests/**/*"]
+  lint:
+    command: "bun run biome check"
+    inputs: ["@group(app)", "tests/**/*", "biome.json", "moon.yml"]
+  deploy:
+    # with me/wrangler.jsonc if there is one
+    script: "bun run wrangler deploy --config $(ls me/wrangler.jsonc 2>/dev/null || echo wrangler.jsonc)"
+    deps: ["~:check"]
+    options: { cache: false, runInCI: false }
+  check:
+    command: "noop"
+    deps: ["~:lint", "~:typecheck", "~:test", "~:build"]

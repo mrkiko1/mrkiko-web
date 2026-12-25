@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#161618" />
+    <meta name="description" content="%description%" />
+    <link rel="canonical" href="%address%/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="%address%/" />
+    <meta property="og:title" content="%name%" />
+    <meta property="og:description" content="%description%" />
+    <meta property="og:image" content="%address%/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="%name%'s portfolio" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>%name%</title>
+    <script>
+      // before the first paint: the intro plays on a visit, not on the way back to the page, and not for visitors who want less motion
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
+        document.documentElement.dataset.intro = 'load'
+        history.scrollRestoration = 'manual'
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"><!--app--></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

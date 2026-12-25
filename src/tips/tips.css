@@ -1,0 +1,65 @@
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  height: 30px;
+  pointer-events: none;
+  transition: width 220ms var(--ease-glide);
+
+  &:not([data-shown]) {
+    transition: none;
+  }
+}
+
+.tip-bubble {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  overflow: clip;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  background: var(--color-active);
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--corner-control);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.32);
+  opacity: 0;
+  scale: 0.7;
+  filter: blur(6px);
+  transform-origin: 0 50%;
+  transition:
+    opacity 130ms ease-in,
+    scale 130ms ease-in,
+    filter 130ms ease-in;
+
+  [data-shown] > & {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+    transition:
+      opacity 180ms ease-out,
+      scale 320ms var(--ease-pop),
+      filter 220ms ease-out;
+  }
+}
+
+.tip-words {
+  flex: none;
+  padding-inline: 10px;
+  white-space: nowrap;
+  transition:
+    opacity 130ms ease-out,
+    scale 260ms var(--ease-pop),
+    filter 170ms ease-out;
+
+  &[data-melted] {
+    opacity: 0;
+    scale: 0.82;
+    filter: blur(5px);
+    transition:
+      opacity 90ms ease-in,
+      scale 90ms ease-in,
+      filter 90ms ease-in;
+  }
+}
