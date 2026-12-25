@@ -2,7 +2,7 @@
 
 A one page portfolio with a music player, live Discord status and other visitors' cursors. Static HTML first, React on top.
 
-![The page with its example content](example/public/preview.jpg)
+![The page with its example content](.github/kitty.jpg)
 
 - Plays full songs from YouTube, and the page takes on the colours of the cover or the video
 - A dock with the player once you scroll past it
