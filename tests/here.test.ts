@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { after, test } from 'node:test'
 import { local } from '../src/clock'
@@ -278,6 +279,23 @@ test('files come with their headers, and nothing else answers', async () => {
   const here = await fetch(`http://localhost:${port}/here`)
   assert.equal(here.status, 426)
   for (const answer of [page, nothing, here]) assert.equal(answer.headers.get('x-content-type-options'), 'nosniff', answer.url)
+})
+
+test('the page runs its own scripts and YouTube, and nothing that was slipped in', async () => {
+  const page = await fetch(`http://localhost:${port}/`)
+  const html = await page.text()
+  const policy = new Map((page.headers.get('content-security-policy') ?? '').split('; ').map((rule) => [rule.split(' ')[0], rule.split(' ').slice(1)]))
+  assert.deepEqual(policy.get('default-src'), ["'none'"])
+  for (const closed of ['base-uri', 'form-action', 'frame-ancestors']) assert.deepEqual(policy.get(closed), ["'none'"], closed)
+  const own = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map(([, code = '']) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
+  assert.equal(own.length, 1)
+  assert.deepEqual(policy.get('script-src'), ["'self'", ...own, 'https://www.youtube.com/iframe_api', 'https://www.youtube.com/s/player/'])
+  // no wildcard, no plain http and nothing that lets words become code
+  for (const [rule, sources = []] of policy)
+    for (const source of sources)
+      assert.ok(!/\*|^http:|unsafe-eval/.test(source) && (source !== "'unsafe-inline'" || rule === 'style-src-attr'), `${rule} ${source}`)
+  assert.match(page.headers.get('permissions-policy') ?? '', /camera=\(\)/)
+  assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin')
 })
 
 test('a deploy with its own settings has everything the Worker needs', () => {
