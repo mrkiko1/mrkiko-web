@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
 import { after, test } from 'node:test'
 import { local } from '../src/clock'
 import { choose, chosen } from '../src/here/choice'
@@ -8,11 +9,11 @@ import { placeOf, pointOf } from '../src/here/places'
 import { read } from '../src/here/pointers'
 import { bundle, EVERY, length, type Note, POINTS, shorten, unbundle, write } from '../src/here/wire'
 import { piece } from '../worker/piece'
-import { MOST, PER_ADDRESS } from '../worker/room'
+import { calm, MOST, networks, PER_AREA, PER_LINE } from '../worker/room'
 
 const site = 'http://localhost:5173'
 const port = 4471
-type Said = { you?: number; count?: number; gone?: number; heard?: [number, Note][] }
+type Said = { you?: number; count?: number; gone?: number[]; heard?: [number, Note][] }
 
 /** A note whose path runs across one part of the page. */
 const note = (path: number, part = 3): Uint8Array<ArrayBuffer> =>
@@ -43,10 +44,17 @@ for (let tries = 0; ; tries++) {
 }
 after(() => worker.kill())
 
-/** Connects like a page does, and collects what it is told. */
-async function visit(origin = site) {
+// somewhere else on every run, because the local limits outlive one
+let visitors = Math.floor(Math.random() * 2 ** 22)
+/** An address nobody else has, in a network of its own. */
+const elsewhere = () => `${(++visitors >> 16) + 1}.${(visitors >> 8) & 255}.${visitors & 255}.1`
+/** The first three groups of an IPv6 area nobody else has. */
+const elsewhere6 = () => `2001:db8:${(++visitors & 0xffff).toString(16)}`
+
+/** Connects like a page does, and collects what it is told. Only here can a visitor pick the address, Cloudflare sets it itself. */
+async function visit(address = elsewhere(), origin = site) {
   const said: Said[] = []
-  const socket = new WebSocket(`ws://localhost:${port}/here`, { headers: { origin } } as unknown as string[])
+  const socket = new WebSocket(`ws://localhost:${port}/here`, { headers: { origin, 'cf-connecting-ip': address } } as unknown as string[])
   socket.binaryType = 'arraybuffer'
   socket.addEventListener('message', ({ data }) => said.push(data instanceof ArrayBuffer ? { heard: unbundle(data) } : JSON.parse(String(data))))
   const closed = new Promise<number>((resolve) => socket.addEventListener('close', (event) => resolve(event.code)))
@@ -88,13 +96,13 @@ test('visitors see each other move, and see each other leave', async () => {
   late.socket.close()
   await late.closed
   a.socket.close()
-  await until(() => b.said.some(({ gone, count }) => gone === id && count === 1), 'b sees a leave')
+  await until(() => b.said.some(({ gone, count }) => gone?.includes(id ?? -1) && count === 1), 'b sees a leave')
   b.socket.close()
   await b.closed
 })
 
 test('other sites, flooders and nonsense are thrown out, and the others stay', async () => {
-  assert.equal((await visit('https://evil.example')).open, false)
+  for (const origin of ['https://evil.example', 'http://localhost:1', 'null', '']) assert.equal((await visit(elsewhere(), origin)).open, false, origin)
   const calm = await visit()
   const odd = [
     'hello',
@@ -143,14 +151,118 @@ test('nobody can make the room broadcast more often than its beat', async () => 
   }
 })
 
-test('one address gets only so many places, and gets them back', async () => {
-  const many = await Promise.all(Array.from({ length: PER_ADDRESS + 4 }, () => visit()))
-  assert.equal(many.filter(({ open }) => open).length, PER_ADDRESS)
-  for (const { socket } of many) socket.close()
-  await Promise.all(many.map(({ closed }) => closed))
-  const again = await visit()
-  assert.equal(again.open, true)
-  again.socket.close()
+test('coming and going is told with the beat too', async () => {
+  const listener = await visit()
+  const from = listener.said.length
+  const began = performance.now()
+  const spoke: (number | undefined)[] = []
+  const silent = new Set<number | undefined>()
+  for (let round = 0; round < 6; round++) {
+    const group = await Promise.all(Array.from({ length: 10 }, () => visit()))
+    await until(() => group.every(({ said }) => said.some(({ you }) => you !== undefined)), 'all have a number')
+    const [first, ...others] = group.map(({ said }) => said.find(({ you }) => you !== undefined)?.you)
+    group[0]?.socket.send(note(2))
+    spoke.push(first)
+    for (const id of others) silent.add(id)
+    await until(() => listener.said.some(({ heard }) => heard?.some(([id]) => id === spoke.at(-1))), 'it is heard')
+    for (const { socket } of group) socket.close()
+    await Promise.all(group.map(({ closed }) => closed))
+  }
+  const gone = () => listener.said.flatMap(({ gone = [] }) => gone)
+  await until(() => spoke.every((id) => gone().includes(id ?? -1)) && listener.said.findLast(({ count }) => count)?.count === 1, 'all are gone')
+  // those who never spoke were never shown, so nobody is told about them
+  assert.equal(gone().filter((id) => silent.has(id)).length, 0)
+  const told = listener.said.slice(from).filter(({ count }) => count).length
+  const most = Math.ceil((performance.now() - began) / 200) + 1
+  assert.ok(told <= most, `${told} broadcasts for 120 comings and goings, at most ${most} are fine`)
+  listener.socket.close()
+  await listener.closed
+})
+
+/** Everybody at once, and how many of them got in. */
+async function crowd(addresses: string[]) {
+  const all = await Promise.all(addresses.map((address) => visit(address)))
+  const leave = async () => {
+    for (const { socket } of all) socket.close()
+    await Promise.all(all.map(({ closed }) => closed))
+  }
+  return { inside: all.filter(({ open }) => open).length, leave }
+}
+
+test('one line gets only so many places, and gets them back', async () => {
+  const address = elsewhere()
+  const many = await crowd(Array.from({ length: PER_LINE + 4 }, () => address))
+  assert.equal(many.inside, PER_LINE)
+  await many.leave()
+  const again = await crowd([address])
+  assert.equal(again.inside, 1)
+  await again.leave()
+})
+
+test('an IPv6 line is one line, whichever of its addresses it uses', async () => {
+  const area = elsewhere6()
+  const many = await crowd(Array.from({ length: PER_LINE + 4 }, (_, i) => `${area}:1::${(i + 1).toString(16)}`))
+  assert.equal(many.inside, PER_LINE)
+  const next = await crowd([`${area}:2::1`])
+  assert.equal(next.inside, 1)
+  await Promise.all([many.leave(), next.leave()])
+})
+
+test('a whole rented network cannot fill the room', async () => {
+  const area = elsewhere6()
+  const lines = Array.from({ length: PER_AREA + 10 }, (_, i) => `${area}:${i.toString(16)}::1`)
+  const many = await crowd(lines)
+  assert.equal(many.inside, PER_AREA)
+  const visitor = await crowd([elsewhere()])
+  assert.equal(visitor.inside, 1)
+  await Promise.all([many.leave(), visitor.leave()])
+  assert.ok(PER_AREA * 5 < MOST)
+})
+
+test('an address belongs to its line and its area, however it is written', () => {
+  assert.deepEqual(networks('203.0.113.9'), ['203.0.113.9', '203.0.113.*'])
+  for (const same of ['2001:db8:0:1::5', '2001:0db8:0000:0001:0:0:0:5', '2001:DB8:0:1:ffff::', '2001:db8::1:2:3:4:5'])
+    assert.deepEqual(networks(same), ['2001:db8:0:1::/64', '2001:db8:0::/48'], same)
+  assert.deepEqual(networks('::1'), ['0:0:0:0::/64', '0:0:0::/48'])
+})
+
+test('a line that keeps coming back has to wait, and nobody else does', async () => {
+  const address = elsewhere()
+  const { limit } = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')).ratelimits[0].simple
+  let refused = 0
+  // a minute may end in between, so more than two of them allow
+  for (let left = limit * 2 + 10; left > 0 && !refused; left -= 10) {
+    const some = await crowd(Array.from({ length: 10 }, () => address))
+    refused += 10 - some.inside
+    await some.leave()
+  }
+  assert.ok(refused > 0)
+  const other = await crowd([elsewhere()])
+  assert.equal(other.inside, 1)
+  await other.leave()
+})
+
+test('a page may speak at its own pace for ever, and nobody much faster', () => {
+  const thrownAfter = (gaps: (i: number) => number) => {
+    let pace: Parameters<typeof calm>[0]
+    for (let i = 0, now = 0; i < 2000; now += gaps(i++)) {
+      const next = calm(pace, now)
+      if (!next) return i
+      pace = next
+    }
+    return Number.POSITIVE_INFINITY
+  }
+  assert.equal(
+    thrownAfter(() => EVERY),
+    Number.POSITIVE_INFINITY,
+  )
+  // a slow network holds four back and hands them over at once
+  assert.equal(
+    thrownAfter((i) => (i % 4 ? 0 : EVERY * 4)),
+    Number.POSITIVE_INFINITY,
+  )
+  assert.ok(thrownAfter(() => 0) < 10)
+  assert.ok(thrownAfter(() => 400) < 30)
 })
 
 test('files come with their headers, and nothing else answers', async () => {
@@ -160,12 +272,26 @@ test('files come with their headers, and nothing else answers', async () => {
   assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/)
   const script = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
   assert.match((await fetch(`http://localhost:${port}${script}`)).headers.get('cache-control') ?? '', /immutable/)
-  assert.equal((await fetch(`http://localhost:${port}/nope`)).status, 404)
-  assert.equal((await fetch(`http://localhost:${port}/here`)).status, 426)
+  const nothing = await fetch(`http://localhost:${port}/nope`)
+  assert.equal(nothing.status, 404)
+  assert.match(await nothing.text(), /Nothing here/)
+  const here = await fetch(`http://localhost:${port}/here`)
+  assert.equal(here.status, 426)
+  for (const answer of [page, nothing, here]) assert.equal(answer.headers.get('x-content-type-options'), 'nosniff', answer.url)
+})
+
+test('a deploy with its own settings has everything the Worker needs', () => {
+  const own = new URL('../me/wrangler.jsonc', import.meta.url)
+  if (!existsSync(own)) return
+  const read = (file: URL) => JSON.parse(readFileSync(file, 'utf8').replace(/^\s*\/\/.*$/gm, ''))
+  const [mine, example] = [read(own), read(new URL('../wrangler.jsonc', import.meta.url))]
+  for (const key of ['compatibility_date', 'durable_objects', 'migrations', 'ratelimits']) assert.deepEqual(mine[key], example[key], key)
+  assert.deepEqual({ ...mine.assets, directory: '' }, { ...example.assets, directory: '' })
 })
 
 test('words are read strictly', () => {
-  assert.deepEqual(read('{"count":-1,"you":7,"gone":"x"}'), { you: 7, count: undefined, gone: undefined })
+  assert.deepEqual(read('{"count":-1,"you":7,"gone":"x"}'), { you: 7, count: undefined, gone: [] })
+  assert.deepEqual(read('{"gone":[4,"5",-6,7.5,null,8]}').gone, [4, 8])
   for (const odd of ['nope', 'null', '[]', '5']) assert.equal(read(odd).count, undefined)
 })
 
@@ -361,6 +487,7 @@ test('films come in pieces, the way Safari asks for them', async () => {
   const end = new Uint8Array(await (await fetch(film, { headers: { range: `bytes=${whole.length - 10}-` } })).arrayBuffer())
   assert.deepEqual(end, whole.slice(-10))
   assert.equal((await fetch(film, { headers: { range: `bytes=${whole.length}-` } })).status, 416)
+  assert.equal((await fetch(film, { method: 'POST' })).status, 405)
 })
 
 test('ranges are read strictly', () => {

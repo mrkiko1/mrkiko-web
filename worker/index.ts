@@ -1,27 +1,35 @@
 import { DurableObject } from 'cloudflare:workers'
 import { bundle, length, shorten } from '../src/here/wire'
 import { piece } from './piece'
-import { MOST, PER_ADDRESS, PER_SECOND } from './room'
+import { calm, MOST, networks, type Pace, PER_AREA, PER_LINE } from './room'
 
 // what the page is served for, everything else in the request is a file (wrangler.jsonc)
-type Env = { FILES: Fetcher; ROOM: DurableObjectNamespace<Room>; ORIGIN?: string }
+type Env = { FILES: Fetcher; ROOM: DurableObjectNamespace<Room>; JOINS: RateLimit; ORIGIN?: string }
+
+// Cloudflare sets this one itself, whatever a visitor claims
+const networksOf = (request: Request) => networks(request.headers.get('cf-connecting-ip') ?? 'unknown')
+const no = (status: number, why: string) => new Response(why, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
 export default {
   async fetch(request, env) {
     const { pathname, host } = new URL(request.url)
     if (pathname.endsWith('.mp4')) return film(request, env.FILES)
-    if (pathname !== '/here') return new Response('Nothing here', { status: 404 })
-    if (request.headers.get('upgrade') !== 'websocket') return new Response('Expected a socket', { status: 426 })
+    if (pathname !== '/here') return no(404, 'Nothing here')
+    if (request.headers.get('upgrade') !== 'websocket') return no(426, 'Expected a socket')
     // only its own page gets in, and while developing the one ORIGIN names
     const origin = request.headers.get('origin') ?? ''
-    if (origin !== env.ORIGIN && !(URL.canParse(origin) && new URL(origin).host === host)) return new Response('Not from this site', { status: 403 })
+    if (origin !== env.ORIGIN && !(URL.canParse(origin) && new URL(origin).host === host)) return no(403, 'Not from this site')
+    // asked before the room is, which has only one pair of hands
+    const { success } = await env.JOINS.limit({ key: networksOf(request)[0] })
+    if (!success) return no(429, 'Too many visits, try again in a minute')
     return env.ROOM.getByName('page').fetch(request)
   },
 } satisfies ExportedHandler<Env>
 
 /** Cloudflare sends files whole, and Safari doesn't play a film it can't get in pieces. */
 async function film(request: Request, files: Fetcher) {
-  const whole = await files.fetch(new Request(request.url, { method: request.method === 'HEAD' ? 'HEAD' : 'GET' }))
+  if (request.method !== 'GET' && request.method !== 'HEAD') return no(405, 'Films can only be watched')
+  const whole = await files.fetch(new Request(request.url, { method: request.method }))
   const headers = new Headers(whole.headers)
   if (!whole.ok) return whole
   headers.set('accept-ranges', 'bytes')
@@ -52,14 +60,18 @@ export class Room extends DurableObject<Env> {
   // what goes out with the next beats, for each page in the order it came
   #notes = new Map<number, Uint8Array[]>()
   #last = new Map<WebSocket, Seat>()
-  #sent = new Map<number, { since: number; count: number }>()
+  #pace = new Map<number, Pace>()
+  // somebody came or left since the last beat, and who of them the others have seen
+  #changed = false
+  #gone: number[] = []
   #beat: ReturnType<typeof setTimeout> | undefined
   #settle: ReturnType<typeof setTimeout> | undefined
 
   override async fetch(request: Request): Promise<Response> {
-    // Cloudflare sets this one itself. It is the socket's tag, and gone with it.
-    const address = request.headers.get('cf-connecting-ip') ?? 'unknown'
-    if (this.ctx.getWebSockets().length >= MOST || this.ctx.getWebSockets(address).length >= PER_ADDRESS) return new Response('Full', { status: 503 })
+    // the socket's tags, and gone with it
+    const [line, area] = networksOf(request)
+    const inside = (tag?: string) => this.ctx.getWebSockets(tag).length
+    if (inside() >= MOST || inside(line) >= PER_LINE || inside(area) >= PER_AREA) return no(503, 'Full')
     const { 0: theirs, 1: ours } = new WebSocketPair()
     const id = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0
     // where everybody is already
@@ -69,11 +81,12 @@ export class Room extends DurableObject<Env> {
         return last ? [[other, last] as const] : []
       }),
     )
-    this.ctx.acceptWebSocket(ours, [address])
+    this.ctx.acceptWebSocket(ours, [line, area])
     ours.serializeAttachment({ id, last: null } satisfies Seat)
-    ours.send(JSON.stringify({ you: id }))
+    ours.send(JSON.stringify({ you: id, count: this.#open().length }))
     if (places.size) ours.send(bundle(places))
-    this.#tell(JSON.stringify({ count: this.#open().length }))
+    this.#changed = true
+    this.#wait()
     return new Response(null, { status: 101, webSocket: theirs })
   }
 
@@ -81,17 +94,18 @@ export class Room extends DurableObject<Env> {
     if (socket.readyState !== WebSocket.OPEN) return
     const seat = this.#seat(socket)
     const note = typeof message === 'string' ? null : new Uint8Array(message)
-    if (!note?.length || length(note) !== note.length || !this.#calm(seat.id)) {
+    const pace = calm(this.#pace.get(seat.id), Date.now())
+    if (!note?.length || length(note) !== note.length || !pace) {
       // webSocketClose does the rest
       socket.close(1008, 'Too much')
       return
     }
-    // Only the beat ever sends, however fast somebody speaks: every message goes out to everybody, so it can't be theirs to trigger.
+    this.#pace.set(seat.id, pace)
     // A slow network hands over two at once, and the second waits for the next beat. With more than that the newest one counts.
     const queue = this.#notes.get(seat.id) ?? []
     this.#notes.set(seat.id, [...queue.slice(0, WAITING - 1), note])
     this.#last.set(socket, { id: seat.id, last: shorten(note) })
-    this.#beat ??= setTimeout(() => this.#send(), BEAT_MS)
+    this.#wait()
     clearTimeout(this.#settle ?? null)
     this.#settle = setTimeout(() => {
       for (const [one, place] of this.#last) one.serializeAttachment(place)
@@ -108,8 +122,13 @@ export class Room extends DurableObject<Env> {
     this.#leave(socket)
   }
 
-  #open = (without?: WebSocket) => this.ctx.getWebSockets().filter((one) => one !== without && one.readyState === WebSocket.OPEN)
+  #open = () => this.ctx.getWebSockets().filter((one) => one.readyState === WebSocket.OPEN)
   #seat = (socket: WebSocket): Seat => this.#last.get(socket) ?? socket.deserializeAttachment()
+
+  /** Only the beat ever sends to everybody, however fast somebody speaks, comes or leaves: it can't be theirs to trigger. */
+  #wait() {
+    this.#beat ??= setTimeout(() => this.#send(), BEAT_MS)
+  }
 
   #send() {
     this.#beat = undefined
@@ -120,26 +139,23 @@ export class Room extends DurableObject<Env> {
       else this.#notes.delete(id)
     }
     if (now.size) this.#tell(bundle(now))
-    if (this.#notes.size) this.#beat = setTimeout(() => this.#send(), BEAT_MS)
+    if (this.#changed) this.#tell(JSON.stringify({ gone: this.#gone, count: this.#open().length }))
+    this.#changed = false
+    this.#gone = []
+    if (this.#notes.size) this.#wait()
   }
 
-  #tell(message: string | Uint8Array<ArrayBuffer>, without?: WebSocket) {
-    for (const socket of this.#open(without)) socket.send(message)
+  #tell(message: string | Uint8Array<ArrayBuffer>) {
+    for (const socket of this.#open()) socket.send(message)
   }
 
   #leave(socket: WebSocket) {
-    const { id } = this.#seat(socket)
+    const { id, last } = this.#seat(socket)
     this.#notes.delete(id)
     this.#last.delete(socket)
-    this.#sent.delete(id)
-    this.#tell(JSON.stringify({ gone: id, count: this.#open(socket).length }), socket)
-  }
-
-  #calm(id: number) {
-    const now = Date.now()
-    const last = this.#sent.get(id)
-    if (!last || now - last.since >= 1000) this.#sent.set(id, { since: now, count: 1 })
-    else if (++last.count > PER_SECOND) return false
-    return true
+    this.#pace.delete(id)
+    if (last) this.#gone.push(id)
+    this.#changed = true
+    this.#wait()
   }
 }

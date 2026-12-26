@@ -30,11 +30,12 @@ export function read(text: unknown) {
   try {
     raw = JSON.parse(String(text))
   } catch {
-    return {}
+    raw = null
   }
   const message = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
   const number = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined)
-  return { you: number(message.you), count: number(message.count), gone: number(message.gone) }
+  const gone = (Array.isArray(message.gone) ? message.gone : []).map(number).filter((id) => id !== undefined)
+  return { you: number(message.you), count: number(message.count), gone }
 }
 
 /** Connects while the page is looked at. `layer` holds the pointers and lies on the page, `rail` holds the marks next to the scrollbar. */
@@ -220,7 +221,7 @@ export function startPointers(layer: HTMLElement, rail: HTMLElement, onHere: (co
       }
       const said = read(data)
       if (said.you !== undefined) mine = said.you
-      if (said.gone !== undefined) drop(said.gone)
+      for (const id of said.gone) drop(id)
       if (said.count === undefined) return
       const more = said.count > count
       count = said.count
