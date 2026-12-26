@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
+import { bundle, length, shorten } from '../src/here/wire'
 import { piece } from './piece'
-import { MOST, PER_ADDRESS, PER_SECOND, place } from './room'
+import { MOST, PER_ADDRESS, PER_SECOND } from './room'
 
 // what the page is served for, everything else in the request is a file (wrangler.jsonc)
 type Env = { FILES: Fetcher; ROOM: DurableObjectNamespace<Room>; ORIGIN?: string }
@@ -36,11 +37,21 @@ async function film(request: Request, files: Fetcher) {
   return new Response(bytes.slice(part.from, part.to + 1), { status: 206, headers })
 }
 
-/** Who is on the page right now, and where their pointers are. It writes nothing down, and sleeps while nobody moves. */
+/** What a socket carries with it while the room sleeps. */
+type Seat = { id: number; last: Uint8Array | null }
+
+// everybody who speaks within this goes out in one message
+const BEAT_MS = 200
+// how long after the last word everybody's place is written onto their socket, so the room can sleep
+const SETTLE_MS = 1500
+
+/** Who is on the page right now, and where they are. It writes nothing to disk, and sleeps while nobody moves. */
 export class Room extends DurableObject<Env> {
-  #moved = new Map<number, [number, number]>()
+  #notes = new Map<number, Uint8Array>()
+  #last = new Map<WebSocket, Seat>()
   #sent = new Map<number, { since: number; count: number }>()
-  #timer: ReturnType<typeof setTimeout> | undefined
+  #beat: ReturnType<typeof setTimeout> | undefined
+  #settle: ReturnType<typeof setTimeout> | undefined
 
   override async fetch(request: Request): Promise<Response> {
     // Cloudflare sets this one itself. It is the socket's tag, and gone with it.
@@ -48,29 +59,40 @@ export class Room extends DurableObject<Env> {
     if (this.ctx.getWebSockets().length >= MOST || this.ctx.getWebSockets(address).length >= PER_ADDRESS) return new Response('Full', { status: 503 })
     const { 0: theirs, 1: ours } = new WebSocketPair()
     const id = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0
+    // where everybody is already
+    const places = new Map(
+      this.#open().flatMap((socket) => {
+        const { id: other, last } = this.#seat(socket)
+        return last ? [[other, last] as const] : []
+      }),
+    )
     this.ctx.acceptWebSocket(ours, [address])
-    ours.serializeAttachment(id)
+    ours.serializeAttachment({ id, last: null } satisfies Seat)
     ours.send(JSON.stringify({ you: id }))
-    this.#tell({ count: this.#open().length })
+    if (places.size) ours.send(bundle(places))
+    this.#tell(JSON.stringify({ count: this.#open().length }))
     return new Response(null, { status: 101, webSocket: theirs })
   }
 
   override webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     if (socket.readyState !== WebSocket.OPEN) return
-    const id: number = socket.deserializeAttachment()
-    const at = place(message)
-    if (!at || !this.#calm(id)) {
+    const seat = this.#seat(socket)
+    const note = typeof message === 'string' ? null : new Uint8Array(message)
+    if (!note?.length || length(note) !== note.length || !this.#calm(seat.id)) {
       // webSocketClose does the rest
       socket.close(1008, 'Too much')
       return
     }
-    this.#moved.set(id, at)
-    // everybody who moves within a moment goes into one message
-    this.#timer ??= setTimeout(() => {
-      this.#timer = undefined
-      this.#tell({ at: [...this.#moved].map(([one, [x, y]]) => [one, x, y]) })
-      this.#moved.clear()
-    }, 50)
+    // two notes of one page within a beat are rare, and the later one starts where the earlier one ended
+    if (this.#notes.has(seat.id)) this.#send()
+    this.#notes.set(seat.id, note)
+    this.#last.set(socket, { id: seat.id, last: shorten(note) })
+    this.#beat ??= setTimeout(() => this.#send(), BEAT_MS)
+    clearTimeout(this.#settle ?? null)
+    this.#settle = setTimeout(() => {
+      for (const [one, place] of this.#last) one.serializeAttachment(place)
+      this.#last.clear()
+    }, SETTLE_MS)
   }
 
   override webSocketClose(socket: WebSocket) {
@@ -83,17 +105,25 @@ export class Room extends DurableObject<Env> {
   }
 
   #open = (without?: WebSocket) => this.ctx.getWebSockets().filter((one) => one !== without && one.readyState === WebSocket.OPEN)
+  #seat = (socket: WebSocket): Seat => this.#last.get(socket) ?? socket.deserializeAttachment()
 
-  #tell(message: object, without?: WebSocket) {
-    const text = JSON.stringify(message)
-    for (const socket of this.#open(without)) socket.send(text)
+  #send() {
+    clearTimeout(this.#beat ?? null)
+    this.#beat = undefined
+    if (this.#notes.size) this.#tell(bundle(this.#notes))
+    this.#notes.clear()
+  }
+
+  #tell(message: string | Uint8Array<ArrayBuffer>, without?: WebSocket) {
+    for (const socket of this.#open(without)) socket.send(message)
   }
 
   #leave(socket: WebSocket) {
-    const id: number = socket.deserializeAttachment()
-    this.#moved.delete(id)
+    const { id } = this.#seat(socket)
+    this.#notes.delete(id)
+    this.#last.delete(socket)
     this.#sent.delete(id)
-    this.#tell({ gone: id, count: this.#open(socket).length }, socket)
+    this.#tell(JSON.stringify({ gone: id, count: this.#open(socket).length }), socket)
   }
 
   #calm(id: number) {

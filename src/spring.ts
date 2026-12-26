@@ -36,12 +36,13 @@ export function follower(pull: number) {
       at = to
       speed = 0
     },
-    step(to: number, seconds: number) {
+    /** `stiff` lets it change how stiffly it follows on the way, without a jerk. */
+    step(to: number, seconds: number, stiff = pull) {
       const away = at - to
-      const push = (speed + pull * away) * seconds
-      const fade = Math.exp(-pull * seconds)
+      const push = (speed + stiff * away) * seconds
+      const fade = Math.exp(-stiff * seconds)
       at = to + (away + push) * fade
-      speed = (speed - pull * push) * fade
+      speed = (speed - stiff * push) * fade
       return at
     },
   }

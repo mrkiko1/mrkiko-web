@@ -7,13 +7,13 @@
 One page about you, with music, live Discord status<br>and the cursors of everybody else who is looking at it.
 
 <p>
-<img alt="React" src="https://img.shields.io/badge/React-1e1e21?style=for-the-badge&logo=react">
-<img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-1e1e21?style=for-the-badge&logo=typescript">
-<img alt="Vite" src="https://img.shields.io/badge/Vite-1e1e21?style=for-the-badge&logo=vite">
-<img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind%20CSS-1e1e21?style=for-the-badge&logo=tailwindcss">
-<img alt="Bun" src="https://img.shields.io/badge/Bun-1e1e21?style=for-the-badge&logo=bun&logoColor=fbf0df">
-<img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-1e1e21?style=for-the-badge&logo=cloudflareworkers">
-<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/MIT-323237?style=for-the-badge"></a>
+<img alt="React" src="https://img.shields.io/badge/React-1e1e21?style=flat&logo=react">
+<img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-1e1e21?style=flat&logo=typescript">
+<img alt="Vite" src="https://img.shields.io/badge/Vite-1e1e21?style=flat&logo=vite">
+<img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind%20CSS-1e1e21?style=flat&logo=tailwindcss">
+<img alt="Bun" src="https://img.shields.io/badge/Bun-1e1e21?style=flat&logo=bun&logoColor=fbf0df">
+<img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-1e1e21?style=flat&logo=cloudflareworkers">
+<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/MIT-323237?style=flat"></a>
 </p>
 
 </div>
@@ -22,7 +22,7 @@ One page about you, with music, live Discord status<br>and the cursors of everyb
 <tr>
 <td width="33%" valign="top"><b>Music</b><br>Full songs, and the page glows in the colours of the cover or the video.</td>
 <td width="33%" valign="top"><b>Dock</b><br>The player follows you down the page.</td>
-<td width="33%" valign="top"><b>Visitors</b><br>You see how many are here, and their cursors move live.</td>
+<td width="33%" valign="top"><b>Visitors</b><br>Those who join see each other's cursors live. Off until they say yes.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><b>Discord</b><br>Your picture, badges, status and what you're up to, through <a href="https://github.com/Phineas/lanyard">Lanyard</a>.</td>
