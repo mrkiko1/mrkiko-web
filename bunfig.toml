@@ -1,0 +1,3 @@
+[install]
+# three days, so a hijacked release is usually pulled before it gets here
+minimumReleaseAge = 259200
