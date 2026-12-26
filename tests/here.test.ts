@@ -120,6 +120,29 @@ test('other sites, flooders and nonsense are thrown out, and the others stay', a
   await calm.closed
 })
 
+test('nobody can make the room broadcast more often than its beat', async () => {
+  const listener = await visit()
+  const loud = await Promise.all(Array.from({ length: 6 }, () => visit()))
+  await until(() => listener.said.findLast(({ count }) => count)?.count === 7, 'all are in')
+  const from = listener.said.length
+  const began = performance.now()
+  // each of them speaks as fast as it can without being thrown out
+  for (let round = 0; round < 5; round++) {
+    for (const { socket } of loud) socket.send(note(round + 1))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  const last = () => listener.said.slice(from).flatMap(({ heard = [] }) => heard)
+  const who = new Set(loud.map(({ said }) => said.find(({ you }) => you)?.you))
+  await until(() => [...who].every((id) => last().some(([from_, { path }]) => from_ === id && path.length === 5)), 'the newest word of everybody arrives')
+  const beats = listener.said.slice(from).filter(({ heard }) => heard).length
+  const most = Math.ceil((performance.now() - began) / 200) + 1
+  assert.ok(beats <= most, `${beats} broadcasts for 30 messages, at most ${most} are fine`)
+  for (const { socket, closed } of [listener, ...loud]) {
+    socket.close()
+    await closed
+  }
+})
+
 test('one address gets only so many places, and gets them back', async () => {
   const many = await Promise.all(Array.from({ length: PER_ADDRESS + 4 }, () => visit()))
   assert.equal(many.filter(({ open }) => open).length, PER_ADDRESS)

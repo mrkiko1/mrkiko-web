@@ -42,12 +42,15 @@ type Seat = { id: number; last: Uint8Array | null }
 
 // everybody who speaks within this goes out in one message
 const BEAT_MS = 200
+// how many messages of one page may wait for a beat
+const WAITING = 2
 // how long after the last word everybody's place is written onto their socket, so the room can sleep
 const SETTLE_MS = 1500
 
 /** Who is on the page right now, and where they are. It writes nothing to disk, and sleeps while nobody moves. */
 export class Room extends DurableObject<Env> {
-  #notes = new Map<number, Uint8Array>()
+  // what goes out with the next beats, for each page in the order it came
+  #notes = new Map<number, Uint8Array[]>()
   #last = new Map<WebSocket, Seat>()
   #sent = new Map<number, { since: number; count: number }>()
   #beat: ReturnType<typeof setTimeout> | undefined
@@ -83,9 +86,10 @@ export class Room extends DurableObject<Env> {
       socket.close(1008, 'Too much')
       return
     }
-    // two notes of one page within a beat are rare, and the later one starts where the earlier one ended
-    if (this.#notes.has(seat.id)) this.#send()
-    this.#notes.set(seat.id, note)
+    // Only the beat ever sends, however fast somebody speaks: every message goes out to everybody, so it can't be theirs to trigger.
+    // A slow network hands over two at once, and the second waits for the next beat. With more than that the newest one counts.
+    const queue = this.#notes.get(seat.id) ?? []
+    this.#notes.set(seat.id, [...queue.slice(0, WAITING - 1), note])
     this.#last.set(socket, { id: seat.id, last: shorten(note) })
     this.#beat ??= setTimeout(() => this.#send(), BEAT_MS)
     clearTimeout(this.#settle ?? null)
@@ -108,10 +112,15 @@ export class Room extends DurableObject<Env> {
   #seat = (socket: WebSocket): Seat => this.#last.get(socket) ?? socket.deserializeAttachment()
 
   #send() {
-    clearTimeout(this.#beat ?? null)
     this.#beat = undefined
-    if (this.#notes.size) this.#tell(bundle(this.#notes))
-    this.#notes.clear()
+    const now = new Map<number, Uint8Array>()
+    for (const [id, [first, ...later]] of this.#notes) {
+      if (first) now.set(id, first)
+      if (later.length) this.#notes.set(id, later)
+      else this.#notes.delete(id)
+    }
+    if (now.size) this.#tell(bundle(now))
+    if (this.#notes.size) this.#beat = setTimeout(() => this.#send(), BEAT_MS)
   }
 
   #tell(message: string | Uint8Array<ArrayBuffer>, without?: WebSocket) {
