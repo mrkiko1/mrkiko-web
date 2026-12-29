@@ -102,6 +102,8 @@ export function stream(video: HTMLVideoElement, slot: number): () => void {
       }
       const data = await get(files[next] ?? '', signal)
       if (!signal.aborted) await append(data)
+      // skipped away from in the meantime: the buffer is gone with its player
+      if (gone.signal.aborted) return
       failed = 0
       // without this a song never says that it has ended, also after a jump back opened it again
       if (holds(files.length - 1) && source.readyState === 'open' && !buffer.updating) source.endOfStream()
@@ -115,7 +117,7 @@ export function stream(video: HTMLVideoElement, slot: number): () => void {
       busy = false
     }
     // straight on to the next one, without waiting for a tick, unless this one somehow didn't count
-    if (!failed && wanted() !== next) void fill()
+    if (!gone.signal.aborted && !failed && wanted() !== next) void fill()
   }
 
   const { signal } = gone
