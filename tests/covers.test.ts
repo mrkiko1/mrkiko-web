@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { deflateSync } from 'node:zlib'
 import songs from '@me/songs.json'
-import { accent, BRIGHTEST, type Color, glow, luminance, moves, pixels, png } from '../scripts/covers'
+import { accent, BRIGHTEST, type Color, glow, levels, luminance, moves, pitches, pixels, png, punches } from '../scripts/covers'
 import { folder } from '../scripts/folder'
 
 /** A two pixel wide png with one filter per row, its checksums left empty because the reader skips them. */
@@ -79,7 +79,7 @@ test('an accent keeps the hue, and can be seen on every surface', () => {
   for (const { title, accent: hex } of songs) {
     const color = (hex.match(/\w\w/g) ?? []).map((pair) => Number.parseInt(pair, 16)) as Color
     // on the active surface, the lightest there is
-    assert.ok((luminance(color) + 0.05) / (luminance([46, 46, 51]) + 0.05) >= 4.5, `${title} ${hex}`)
+    assert.ok((luminance(color) + 0.05) / (luminance([40, 40, 45]) + 0.05) >= 4.5, `${title} ${hex}`)
   }
 })
 
@@ -89,10 +89,55 @@ test('a still picture and its jpeg noise is no moving video', () => {
   assert.equal(moves([still, still, plain([40, 80, 160])]), true)
 })
 
-test('every song has its cover and its glow, and no cover is left over', () => {
-  for (const { title, youtube, glow: picture } of songs) {
-    assert.ok(existsSync(new URL(`covers/${youtube}.avif`, folder)), title)
+test('every song has its file, its cover and its glow, and none is left over', () => {
+  for (const { title, id, moves: moving, glow: picture } of songs) {
+    assert.equal(existsSync(new URL(`stills/${id}.avif`, folder)), moving, title)
+    assert.ok(existsSync(new URL(`covers/${id}.avif`, folder)), title)
+    // the most Cloudflare serves as one file
+    assert.ok(statSync(new URL(`tracks/${id}.mp4`, folder)).size <= 25 * 1024 * 1024, title)
     assert.match(picture, /^data:image\/webp;base64,[\w+/=]{100,1600}$/, title)
   }
-  assert.equal(readdirSync(new URL('covers', folder)).length, songs.length)
+  for (const dir of ['beats', 'covers', 'large']) assert.equal(readdirSync(new URL(dir, folder)).length, songs.length, dir)
+  assert.equal(readdirSync(new URL('tracks', folder)).filter((name) => name.endsWith('.mp4')).length, songs.length)
+})
+
+test('a kick stands out of a bass that only holds its note, and silence moves nothing', () => {
+  const song = new Float32Array(100 * 10).fill(0.1)
+  song.fill(0.9, 500, 510)
+  const hits = punches(song, 10)
+  assert.equal(hits.length, 100)
+  assert.equal(hits[50], 255)
+  assert.ok((hits[40] ?? 255) < 80, `${hits[40]}`)
+  assert.ok(punches(new Float32Array(1000), 10).every((hit) => hit === 0))
+})
+
+test('a range is heard when it is loud for that song, and a higher sound reads higher', () => {
+  const song = new Float32Array(1000).map((_, i) => (i < 500 ? 0.1 : 0.8) * (i % 2 ? 1 : -1))
+  const heard = levels(song, 10)
+  assert.deepEqual([heard[0], heard[99]], [0, 255])
+  const rising = new Float32Array(1000).map((_, i) => Math.sin(i * (i < 500 ? 0.2 : 2)))
+  const pitch = pitches(rising, 100)
+  assert.ok((pitch[0] ?? 255) < 40 && (pitch[9] ?? 0) > 215, `${pitch}`)
+  assert.ok(levels(new Float32Array(100), 10).every((one) => one === 0))
+})
+
+test('every song is cut into short files that add up to the whole of it', () => {
+  for (const { title, id, parts, seconds } of songs) {
+    const tracks = new URL('tracks/', folder)
+    const names = readdirSync(tracks)
+      .filter((name) => name.startsWith(`${id}.`) && name.endsWith('.m4s'))
+      .sort()
+    // the head and then one file for each start
+    assert.equal(names.length, parts.length + 1, title)
+    const files = names.map((name) => readFileSync(new URL(name, tracks)))
+    const whole = readFileSync(new URL(`${id}.mp4`, tracks))
+    const joined = Buffer.concat(files)
+    assert.ok(joined.equals(whole.subarray(0, joined.length)), title)
+    for (const [i, file] of files.slice(1).entries()) assert.equal(file.toString('latin1', 4, 8), 'moof', `${title} ${i}`)
+    // none so long that ten seconds ahead would mean much more
+    parts.forEach((at, i) => {
+      const next = parts[i + 1] ?? seconds
+      assert.ok(i === 0 ? at === 0 && next < 7 : next - at > 0 && next - at < 7, `${title} ${i} at ${at}`)
+    })
+  }
 })

@@ -5,9 +5,7 @@ export function useArrival(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const section = ref.current
     if (!section || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    // the intro holds the page one screen lower than it will be
-    const lowered = document.documentElement.dataset.intro === 'load' ? innerHeight : 0
-    const waiting = [...section.querySelectorAll<HTMLElement>('h2, article')].filter((one) => one.getBoundingClientRect().top - lowered > innerHeight * 0.9)
+    const waiting = [...section.querySelectorAll<HTMLElement>('h2, article')].filter((one) => one.getBoundingClientRect().top > innerHeight * 0.9)
 
     const observer = new IntersectionObserver(
       (entries) => {

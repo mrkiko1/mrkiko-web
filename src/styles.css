@@ -9,21 +9,21 @@
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
 
   /* shadcn's names */
-  --color-background: #161618;
+  --color-background: #0f0f11;
   --color-foreground: #ededef;
-  --color-card: #1e1e21;
+  --color-card: #161619;
   --color-card-foreground: #ededef;
-  --color-popover: #1e1e21;
+  --color-popover: #161619;
   --color-popover-foreground: #ededef;
   --color-primary: #ededef;
-  --color-primary-foreground: #161618;
-  --color-secondary: #1e1e21;
+  --color-primary-foreground: #0f0f11;
+  --color-secondary: #161619;
   --color-secondary-foreground: #ededef;
-  --color-muted: #1e1e21;
+  --color-muted: #161619;
   --color-muted-foreground: #ababb3;
-  --color-accent: #252529;
+  --color-accent: #1e1e22;
   --color-accent-foreground: #ededef;
-  --color-active: #2e2e33;
+  --color-active: #28282d;
   --color-border: rgb(255 255 255 / 0.12);
   --color-border-hover: rgb(255 255 255 / 0.19);
   --color-border-active: rgb(255 255 255 / 0.26);
@@ -99,7 +99,7 @@
   }
 }
 
-/* What Discord sends late, the decoration and the status, pops onto the picture, and after the landing at the earliest. */
+/* What Discord sends late, the decoration and the status, pops onto the picture, and the stack's logos, after the intro at the earliest. */
 .late {
   transition:
     scale 360ms var(--ease-pop),

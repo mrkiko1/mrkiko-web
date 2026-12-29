@@ -18,10 +18,7 @@ export const introOver = () => {
   else window.addEventListener('load', () => finish(), { once: true })
 }
 
-/** Reports how much of the page has arrived, from 0 to 1, its off screen parts too. A part that fails counts as done. */
-export function load(report: (share: number) => void) {
-  const parts = [document.fonts.ready, discord, ...Array.from(document.images, (image) => image.decode())]
-  let done = 0
-  const settle = () => report(++done / parts.length)
-  for (const part of parts) part.then(settle, settle)
+/** Comes true once the page has arrived, its off screen parts too. A part that fails counts as arrived. */
+export function load() {
+  return Promise.allSettled([document.fonts.ready, discord, ...Array.from(document.images, (image) => image.decode())])
 }

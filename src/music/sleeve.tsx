@@ -1,34 +1,46 @@
-import { type PointerEvent, type Ref, useEffect, useRef, useState } from 'react'
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { settled } from '../intro/ready'
-import { coverOf, songAt } from './songs'
+import { coverOf, songAt, stillOf } from './songs'
 import { useTilt } from './tilt'
 
-// the cover's side, and how many covers wait on either side of it, for somebody skipping faster than they slide
-const SIDE = 200
+// how long a slide takes, as in duration-900 below
+const GLIDE_MS = 900
+// how many places wait on either side, for somebody skipping faster than they slide
 const REACH = 5
 // how far a finger has to pull before the song changes
 const PULL = 48
 
+/** The song that was just skipped away from, with the picture it showed if it was showing one. */
+export type Left = { slot: number; picture: string | undefined }
+
 /**
- * The covers lie in one long strip with the video at its side. One frame looks at them: it slides along the strip when the song
- * changes, and over to the video when that is wanted, taking its width.
+ * Every song has its place in one long strip, as wide as the frame: its cover, and beside that its picture if it moves. A skip
+ * slides the strip one place, and the frame takes the width of what comes in. The one video lies over the current place.
  */
 export function Sleeve({
   slot,
-  showing,
-  stage,
-  pressable,
+  wide,
+  ready,
+  started,
+  left,
   onPress,
   onSkip,
+  children,
 }: {
   slot: number
-  showing: boolean
-  stage: Ref<HTMLDivElement>
-  pressable: boolean
+  /** The current song shows its video, or is about to. */
+  wide: boolean
+  /** Its video has a frame to show. */
+  ready: boolean
+  started: boolean
+  left: Left | undefined
   onPress: () => void
   onSkip: (way: 1 | -1) => void
+  /** The video. */
+  children: ReactNode
 }) {
-  const covers = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  const film = useRef<HTMLDivElement>(null)
   const print = useRef<HTMLDivElement>(null)
   useTilt(print)
   const pull = useRef({ from: 0, by: 0, held: false })
@@ -38,8 +50,19 @@ export function Sleeve({
     settled.then(() => setReach(REACH))
   }, [])
 
-  const move = (to: string) => {
-    if (covers.current) covers.current.style.cssText = to
+  // the strip's places are new elements or slide by themselves; the one video has to be sent in from the side
+  const before = useRef(slot)
+  useLayoutEffect(() => {
+    const way = Math.sign(slot - before.current)
+    before.current = slot
+    if (!way || !film.current) return
+    const easing = getComputedStyle(film.current).getPropertyValue('--ease-smooth')
+    film.current.animate({ translate: [`${way * 100}% 0`, '0 0'] }, { duration: GLIDE_MS, easing, composite: 'add' })
+  }, [slot])
+
+  const move = (by: number) => {
+    strip.current?.style.setProperty('--pull', `${by}px`)
+    strip.current?.toggleAttribute('data-held', by !== 0)
   }
   const grab = (event: PointerEvent) => {
     pull.current = { from: event.clientX, by: 0, held: event.pointerType === 'touch' }
@@ -47,60 +70,58 @@ export function Sleeve({
   const drag = (event: PointerEvent) => {
     if (!pull.current.held) return
     pull.current.by = event.clientX - pull.current.from
-    if (!showing) move(`translate: ${-slot * SIDE + pull.current.by}px; transition: none`)
+    move(pull.current.by)
   }
   const drop = () => {
     const { by, held } = pull.current
     pull.current.held = false
     if (!held) return
-    move(`translate: ${-slot * SIDE}px`)
+    move(0)
     if (Math.abs(by) > PULL) onSkip(by < 0 ? 1 : -1)
   }
 
-  const glide = 'duration-900 ease-smooth'
+  const glide = 'transition-[translate] duration-900 ease-smooth group-data-held:transition-none'
   return (
     <div ref={print} className="sleeve shrink-0 max-md:mx-auto">
       <div
-        className={`sleeve-frame corner-apple edge [--corner:var(--corner-inner)] [--edge:rgb(255_255_255/0.19)] ${showing ? 'w-[min(356px,100cqw)]' : 'w-[200px]'}`}
+        className={`sleeve-frame corner-apple edge [--corner:var(--corner-inner)] [--edge:rgb(255_255_255/0.19)] ${wide ? 'w-[min(356px,100cqw)]' : 'w-[200px]'}`}
       >
         <div className="sleeve-depth">
-          <div className={`flex h-[200px] w-max transition-[translate] ${glide} ${showing ? '-translate-x-[200px]' : ''}`}>
-            <div className="relative size-[200px] overflow-clip">
-              <div ref={covers} className={`transition-[translate] ${glide}`} style={{ translate: `${-slot * SIDE}px` }}>
-                {Array.from({ length: reach * 2 + 1 }, (_, i) => slot - reach + i).map((at) => (
-                  <img
-                    key={at}
-                    src={coverOf(songAt(at))}
-                    alt=""
-                    width={SIDE}
-                    height={SIDE}
-                    decoding="async"
-                    draggable={false}
-                    className="absolute top-0 size-[200px] max-w-none object-cover"
-                    style={{ left: at * SIDE }}
-                  />
-                ))}
-              </div>
+          <div ref={strip} className="group relative h-[200px] overflow-clip">
+            {Array.from({ length: reach * 2 + 1 }, (_, i) => slot - reach + i).map((at) => {
+              const song = songAt(at)
+              const gone = left && at === left.slot && at !== slot ? left : undefined
+              const picture = gone ? gone.picture : song.moves ? stillOf(song) : undefined
+              const showing = at === slot ? wide : gone ? Boolean(gone.picture) : started && song.moves
+              return (
+                <div key={at} className={`absolute inset-0 overflow-clip ${glide}`} style={{ translate: `calc(${(at - slot) * 100}% + var(--pull, 0px))` }}>
+                  <div className={`absolute inset-0 ${glide} ${showing ? '-translate-x-full' : ''}`}>
+                    <img src={coverOf(song)} alt="" decoding="async" draggable={false} className="size-full object-cover" />
+                    {picture && (
+                      <img src={picture} alt="" decoding="async" draggable={false} className="absolute top-0 left-full size-full bg-black object-contain" />
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+            <div ref={film} className={`absolute inset-0 ${glide} ${ready && songAt(slot).moves ? '' : 'invisible'}`} style={{ translate: 'var(--pull, 0px)' }}>
+              <div className={`size-full bg-black ${glide} ${wide ? '' : 'translate-x-full'}`}>{children}</div>
             </div>
-            {/* only the mouse is kept off, and only while it plays: a phone may need a tap on the video to start */}
-            <div ref={stage} className={`h-[200px] w-[min(356px,100cqw)] bg-black [&_iframe]:size-full ${pressable ? 'pointer-events-none' : ''}`} />
           </div>
         </div>
         <span aria-hidden className="sleeve-gloss" />
-        {pressable && (
-          // the play button next to it does the same for keyboards and screen readers
-          <button
-            type="button"
-            aria-hidden
-            tabIndex={-1}
-            className="absolute inset-0 z-2 touch-pan-y"
-            onPointerDown={grab}
-            onPointerMove={drag}
-            onPointerUp={drop}
-            onPointerCancel={drop}
-            onClick={() => Math.abs(pull.current.by) < 8 && onPress()}
-          />
-        )}
+        {/* the play button next to it does the same for keyboards and screen readers */}
+        <button
+          type="button"
+          aria-hidden
+          tabIndex={-1}
+          className="absolute inset-0 z-2 touch-pan-y"
+          onPointerDown={grab}
+          onPointerMove={drag}
+          onPointerUp={drop}
+          onPointerCancel={drop}
+          onClick={() => Math.abs(pull.current.by) < 8 && onPress()}
+        />
       </div>
     </div>
   )

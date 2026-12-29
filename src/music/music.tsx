@@ -1,3 +1,4 @@
+import { EnterFullScreenIcon } from '@radix-ui/react-icons'
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 import { Card } from '@/components/ui/card'
 import { clock } from '../discord/activity'
@@ -5,16 +6,16 @@ import { Logo } from '../logos'
 import { useNear } from '../near'
 import { Section } from '../section'
 import { Tip } from '../tips/tip'
-import { type Controls, Mute, Position, Transport, Volume } from './controls'
+import { type Controls, Mute, Position, square, Transport, Volume } from './controls'
 import { Dock } from './dock'
 import { useEcho } from './echo'
+import { Expanded } from './expanded'
 import './music.css'
-import { Sleeve } from './sleeve'
-import { type Song, songAt } from './songs'
-import { ENDED, loadYoutube, PAUSED, PLAYING, type Player } from './youtube'
-
-// how long YouTube shows its title and buttons once a song starts
-const OVERLAY_MS = 4200
+import type { Beat } from './beat'
+import { usePulse } from './pulse'
+import { type Left, Sleeve } from './sleeve'
+import { type Song, songAt, stillOf } from './songs'
+import { stream } from './stream'
 
 // private windows may refuse to keep anything
 const remembered = () => {
@@ -30,13 +31,14 @@ const remember = (volume: number) => {
   } catch {}
 }
 
-/** Full songs, played by YouTube's own player. The cover is in view whenever YouTube would draw on the video. */
+/** Full songs from our own files. A song that moves shows its video in place of the cover while it plays. */
 export function Music({
   slot,
   onSlot,
   playing,
   onPlaying,
   screen,
+  beat,
   onLive,
 }: {
   slot: number
@@ -44,30 +46,34 @@ export function Music({
   playing: boolean
   onPlaying: (playing: boolean) => void
   /** Where a blurred copy of the video lights the page, and whether it does. */
-  screen: RefObject<HTMLDivElement | null>
+  screen: RefObject<HTMLCanvasElement | null>
   onLive: (live: boolean) => void
+  /** Where the song's bass hits go, for the light. */
+  beat: RefObject<Beat>
 }) {
-  const stage = useRef<HTMLDivElement>(null)
-  const player = useRef<Player>(null)
+  const media = useRef<HTMLVideoElement>(null)
   const card = useRef<HTMLElement>(null)
-  // the player's events outlive the render that made them, so they read the song from here
+  // ends the fetching of the song that is on
+  const stop = useRef(() => {})
+  useEffect(() => () => stop.current(), [])
+  // the player's events can come before the next render, so they read the song from here
   const current = useRef(slot)
-  // where the song should start: moved by dragging the slider before the player exists
+  // where the song should start: moved by dragging the slider before anything was loaded
   const wanted = useRef(0)
+  // the slider is being held, so the song's own time doesn't move it
+  const dragged = useRef(false)
   // the way the last skip went, once there was one
   const [way, setWay] = useState<0 | 1 | -1>(0)
-  // cover, until the first press; then the player, for good
-  const [phase, setPhase] = useState<'cover' | 'loading' | 'player'>('cover')
+  // the song whose picture is there to be shown
+  const [shown, setShown] = useState<number>()
+  // something was loaded, so the songs with a video are shown by their picture from here on
+  const [started, setStarted] = useState(false)
+  // the song that was just left, so it slides away looking as it did
+  const [left, setLeft] = useState<Left>()
   // a song was asked for and isn't heard yet
   const [waiting, setWaiting] = useState(false)
-  // nothing of YouTube's is drawn on the video, so the frame can slide over to it
-  const [clear, setClear] = useState(false)
-  // the browser wants a tap on the video itself before it plays, as phones may
-  const [stuck, setStuck] = useState(false)
-  // counts the starts and seeks that bring YouTube's overlay up
-  const [starts, setStarts] = useState(0)
-  const fresh = useRef(true)
   const [failed, setFailed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [time, setTime] = useState(0)
   const [exact, setExact] = useState(0)
   const [volume, setVolume] = useState(0.6)
@@ -76,127 +82,101 @@ export function Music({
   const song = songAt(slot)
   const length = exact || song.seconds
 
+  const wide = playing && song.moves
+  const moving = wide && shown === slot
   const near = useNear(card)
-  const live = useEcho(screen, player, song, playing, near && starts > 0)
+  // the light holds still for those who want less motion
+  const live = useEcho(screen, media, moving && near && !matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => onLive(live), [live, onLive])
-
-  useEffect(() => () => player.current?.destroy(), [])
+  usePulse(beat, song, media, playing)
 
   useEffect(() => {
-    player.current?.setVolume(muted ? 0 : volume * 100)
+    if (!media.current) return
+    media.current.volume = volume
+    media.current.muted = muted
   }, [volume, muted])
 
-  useEffect(() => {
-    if (!playing) return
-    const timer = setInterval(() => {
-      const at = player.current?.getCurrentTime() ?? 0
-      setTime(at)
-      setExact(player.current?.getDuration() ?? 0)
-    }, 200)
-    return () => clearInterval(timer)
-  }, [playing])
-
   // the volume somebody picked last time. Read late, because the page is built without a visitor.
+  // Phones and tablets have buttons of their own for it, so there it stays at half and can only be muted.
   useEffect(() => {
+    if (matchMedia('(pointer: coarse)').matches) return setVolume(0.5)
     const kept = Number(remembered() ?? Number.NaN)
     if (kept >= 0 && kept <= 1) setVolume(kept)
   }, [])
 
+  const play = () => {
+    // a skip cuts the last song off, which is no failure. A file that can't be played says so through onError.
+    media.current?.play().catch((error: Error) => {
+      if (error.name !== 'NotAllowedError') return
+      onPlaying(false)
+      setWaiting(false)
+    })
+  }
+
+  /** Nothing is fetched before this, so a visitor who never presses play downloads no music. */
+  const load = (at = 0) => {
+    if (!media.current) return
+    stop.current()
+    stop.current = stream(media.current, current.current)
+    media.current.currentTime = at
+    setStarted(true)
+    setWaiting(true)
+    setFailed(false)
+    play()
+  }
+
+  const loaded = () => Boolean(media.current?.getAttribute('src'))
+
+  /** The video's frame as it is now, to slide away in its place. */
+  const snapshot = () => {
+    const video = media.current
+    if (!video || !moving) return null
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    canvas.getContext('2d')?.drawImage(video, 0, 0)
+    return canvas.toDataURL('image/jpeg', 0.8)
+  }
+
   const go = (step: 1 | -1) => {
+    setLeft({ slot: current.current, picture: wide ? (snapshot() ?? stillOf(songAt(current.current))) : undefined })
+    setShown(undefined)
     current.current += step
     onSlot(current.current)
     setWay(step)
-    fresh.current = true
     setTime(0)
     setExact(0)
     wanted.current = 0
-    setStuck(false)
+    dragged.current = false
     setFailed(false)
-    const next = songAt(current.current)
-    if (player.current) setWaiting(true)
-    player.current?.loadVideoById(next.youtube)
+    if (!loaded()) return
+    // a skip plays, so the next song comes in as it will look and doesn't change its mind on the way
+    onPlaying(true)
+    load()
   }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: every new song brings the overlay back
-  useEffect(() => {
-    setClear(false)
-    if (!playing) return
-    const timer = setTimeout(() => setClear(true), OVERLAY_MS)
-    return () => clearTimeout(timer)
-  }, [playing, slot, starts])
-
-  const start = async () => {
-    if (!stage.current || phase === 'loading') return
-    setPhase('loading')
-    setWaiting(true)
-    try {
-      const { Player } = await loadYoutube()
-      const spot = document.createElement('div')
-      stage.current.replaceChildren(spot)
-      new Player(spot, {
-        host: 'https://www.youtube-nocookie.com',
-        width: '100%',
-        height: '100%',
-        videoId: songAt(current.current).youtube,
-        playerVars: { controls: 0, playsinline: 1, rel: 0, disablekb: 1, fs: 0 },
-        events: {
-          onReady: ({ target }) => {
-            player.current = target
-            target.setVolume(muted ? 0 : volume * 100)
-            // read now: the song may have been skipped or moved while the player loaded
-            target.loadVideoById(songAt(current.current).youtube, wanted.current)
-            setTimeout(() => {
-              setStuck(fresh.current)
-              if (fresh.current) setWaiting(false)
-            }, 3000)
-            setPhase('player')
-          },
-          // captions come up here or once it plays, whichever is later
-          onApiChange: ({ target }) => target.unloadModule?.('captions'),
-          onStateChange: ({ data }) => {
-            if (data === PLAYING) {
-              player.current?.unloadModule?.('captions')
-              onPlaying(true)
-              setWaiting(false)
-              setStuck(false)
-              if (fresh.current) setStarts((count) => count + 1)
-              fresh.current = false
-            }
-            // between two songs YouTube reports a pause nobody asked for
-            if (data === PAUSED && !fresh.current) onPlaying(false)
-            if (data === ENDED) go(1)
-          },
-          onError: () => {
-            onPlaying(false)
-            setWaiting(false)
-            setFailed(true)
-          },
-        },
-      })
-    } catch {
-      setPhase('cover')
-      setWaiting(false)
-      setFailed(true)
-    }
+  const scrub = (to: number) => {
+    dragged.current = true
+    setTime(to)
   }
 
+  // the file is only asked for the new place once the slider is let go, or a long drag would ask dozens of times
   const seek = (to: number) => {
+    dragged.current = false
     setTime(to)
     wanted.current = to
-    if (!player.current) return
-    player.current.seekTo(to, true)
-    // YouTube shows its overlay after a seek too
-    fresh.current = true
-    setClear(false)
+    if (media.current && loaded()) media.current.currentTime = to
   }
 
   const toggle = () => {
-    setFailed(false)
-    if (phase === 'cover') return void start()
-    if (playing) {
-      player.current?.pauseVideo()
-      onPlaying(false)
-    } else player.current?.playVideo()
+    const element = media.current
+    if (!element) return
+    if (!loaded() || element.error) return load(wanted.current)
+    if (element.paused) play()
+    else {
+      element.pause()
+      setWaiting(false)
+    }
   }
 
   const skip = (step: 1 | -1) => {
@@ -216,6 +196,7 @@ export function Music({
     // like every player: back restarts the song first
     back: () => (time > 3 ? seek(0) : skip(-1)),
     next: () => skip(1),
+    scrub,
     seek,
     setMuted,
     setVolume: (to) => {
@@ -261,20 +242,45 @@ export function Music({
             ))}
           </div>
           <div className="@container flex flex-col gap-3 p-3 text-white md:flex-row md:gap-4">
-            <Sleeve slot={slot} showing={clear || stuck} stage={stage} pressable={!stuck} onPress={toggle} onSkip={skip} />
+            <Sleeve slot={slot} wide={wide} ready={shown === slot} started={started} left={left} onPress={toggle} onSkip={skip}>
+              {/* biome-ignore lint/a11y/useMediaCaption: these are songs, there are no captions to give */}
+              <video
+                ref={media}
+                playsInline
+                preload="none"
+                className="size-full object-contain"
+                onPlaying={() => {
+                  setShown(current.current)
+                  setWaiting(false)
+                  onPlaying(true)
+                }}
+                onWaiting={(event) => !event.currentTarget.paused && setWaiting(true)}
+                // a song that ends pauses too, and the next one is already on its way
+                onPause={(event) => !event.currentTarget.ended && onPlaying(false)}
+                onEnded={() => go(1)}
+                onTimeUpdate={(event) => !dragged.current && setTime(event.currentTarget.currentTime)}
+                onDurationChange={(event) => setExact(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+                onError={() => {
+                  onPlaying(false)
+                  setWaiting(false)
+                  setFailed(true)
+                }}
+              />
+            </Sleeve>
             <div className="flex min-w-0 grow flex-col">
               <div className="flex items-start justify-between gap-3">
                 <div className="relative min-w-0 grow" style={{ '--way': way }}>
                   {way !== 0 && <Words key={slot - way} song={songAt(slot - way)} leaving />}
                   <Words key={slot} song={song} arriving={way !== 0} failed={failed} />
                 </div>
-                <Tip
-                  label="Open in Spotify"
-                  className="-mt-1.5 -mr-1.5 flex size-10 shrink-0 items-center justify-center rounded-(--corner-control) pointer-coarse:size-11"
-                  render={<a href={song.link} />}
-                >
-                  <Logo name="spotify" size={24} />
-                </Tip>
+                <div className="flex shrink-0 gap-3">
+                  <Tip label="Expand the player" className={`${square} size-12`} onClick={() => setExpanded(true)}>
+                    <EnterFullScreenIcon className="size-5" />
+                  </Tip>
+                  <Tip label="Open in Spotify" className={`${square} size-12`} render={<a href={song.link} />}>
+                    <Logo name="spotify" size={24} />
+                  </Tip>
+                </div>
               </div>
               <div className="mt-auto">
                 <Position controls={controls} />
@@ -283,18 +289,21 @@ export function Music({
                   <span>-{clock((length - time) * 1000)}</span>
                 </p>
               </div>
-              {/* measured from the right, which stays put, so the buttons don't move away from the pointer when the video slides in */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center md:grid-cols-[1fr_auto_min((100cqw-216px)/2-88px,100cqw-548px)]">
-                <Transport controls={controls} className="col-start-2 gap-3" />
-                <div className="flex items-center justify-end gap-1 max-sm:hidden">
+              {/* the buttons sit on the card's padding, right and bottom, and share their middles with the two above. The right edge
+                  stays put, so they don't move away from the pointer when the video slides in. */}
+              <div className="flex items-center justify-between">
+                {/* beside the cover the speaker lines up with the words, under it with the padding */}
+                <div className="flex items-center gap-1 md:-ml-2.5">
                   <Mute controls={controls} />
-                  <Volume controls={controls} className="w-20" />
+                  <Volume controls={controls} className="w-20 max-sm:hidden pointer-coarse:hidden" />
                 </div>
+                <Transport controls={controls} className="gap-3" />
               </div>
             </div>
           </div>
         </Card>
         <Dock card={card} slot={slot} way={way} controls={controls} />
+        <Expanded open={expanded} onOpenChange={setExpanded} slot={slot} way={way} controls={controls} card={card} video={media} moving={moving} />
       </article>
     </Section>
   )
@@ -307,7 +316,7 @@ function Words({ song, arriving, leaving, failed }: { song: Song; arriving?: boo
     ...(leaving && { animation: `words-out 340ms ${delay}ms var(--ease-smooth) forwards` }),
   })
   return (
-    <div aria-hidden={leaving} className={leaving ? 'absolute inset-x-0 top-0' : ''}>
+    <div aria-hidden={leaving} className={leaving ? 'pointer-events-none absolute inset-x-0 top-0' : ''}>
       <h3 className="truncate text-xl leading-7 font-semibold tracking-tight" style={move(0)}>
         {song.title}
       </h3>

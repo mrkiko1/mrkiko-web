@@ -1,82 +1,38 @@
 import { type RefObject, useEffect, useState } from 'react'
-import type { Song } from './songs'
-import { loadYoutube, PLAYING, type Player } from './youtube'
-
-// how often the copy is compared with the real player
-const CHECK_MS = 250
-// a jump needs a moment to land before it can be judged
-const JUMP_MS = 1500
 
 /**
- * A second copy of the video, tiny and muted, that lights the wall behind the card. No page may read the colours of a YouTube video,
- * but it may blur the video itself. Only a song whose video moves gets one, and only while it is `wanted`.
- * Says whether it is running.
+ * Paints the playing video onto a canvas: very small onto the wall behind the card, where it is blurred into light, and at its
+ * `full` size onto the expanded player. It draws what the player already has, so it costs no download and can't fall out of
+ * step. Says whether it is lit.
  */
-export function useEcho(screen: RefObject<HTMLElement | null>, leader: RefObject<Player | null>, song: Song, playing: boolean, wanted: boolean) {
-  const [echo, setEcho] = useState<Player | null>(null)
-  const [live, setLive] = useState(false)
+export function useEcho(screen: RefObject<HTMLCanvasElement | null>, video: RefObject<HTMLVideoElement | null>, wanted: boolean, full = false) {
+  const [lit, setLit] = useState(false)
 
   useEffect(() => {
-    const holder = screen.current
-    if (!holder || !wanted || !song.moves || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let gone = false
-    let copy: Player | undefined
-    const make = async () => {
-      const { Player } = await loadYoutube()
-      if (gone) return
-      const spot = document.createElement('div')
-      holder.replaceChildren(spot)
-      new Player(spot, {
-        host: 'https://www.youtube-nocookie.com',
-        width: '256',
-        height: '144',
-        videoId: song.youtube,
-        playerVars: { controls: 0, playsinline: 1, rel: 0, disablekb: 1, fs: 0, mute: 1 },
-        events: {
-          onReady: ({ target }) => {
-            if (gone) return
-            copy = target
-            target.mute()
-            target.loadVideoById(song.youtube, leader.current?.getCurrentTime() ?? 0)
-            setEcho(target)
-          },
-          onStateChange: ({ data }) => {
-            if (data === PLAYING && !gone) setLive(true)
-          },
-          onError: () => {}, // the cover's colours are still there
-        },
-      })
+    const canvas = screen.current
+    const source = video.current
+    const context = canvas?.getContext('2d', { alpha: false })
+    if (!canvas || !source || !context || !wanted) return
+    let frame = 0
+    let drawn = -1
+    const draw = () => {
+      frame = requestAnimationFrame(draw)
+      if (source.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || source.currentTime === drawn) return
+      drawn = source.currentTime
+      if (full && canvas.width !== source.videoWidth) {
+        canvas.width = source.videoWidth
+        canvas.height = source.videoHeight
+      }
+      context.drawImage(source, 0, 0, canvas.width, canvas.height)
+      setLit(true)
     }
-    make().catch(() => {}) // the player next to it says so when YouTube can't be reached
+    draw()
+    // the last frame stays while the light fades out
     return () => {
-      gone = true
-      copy?.destroy()
-      holder.replaceChildren()
-      setEcho(null)
-      setLive(false)
+      cancelAnimationFrame(frame)
+      setLit(false)
     }
-  }, [screen, leader, song, wanted])
+  }, [screen, video, wanted, full])
 
-  // keeps the copy on the same frame: far off it jumps, a little off it runs faster or slower
-  useEffect(() => {
-    if (!echo) return
-    if (!playing) {
-      echo.pauseVideo()
-      return
-    }
-    echo.playVideo()
-    let jumped = 0
-    const timer = setInterval(() => {
-      const at = leader.current?.getCurrentTime() ?? 0
-      const behind = at - echo.getCurrentTime()
-      if (Math.abs(behind) <= 1) return echo.setPlaybackRate(behind > 0.08 ? 1.25 : behind < -0.08 ? 0.75 : 1)
-      if (performance.now() - jumped < JUMP_MS) return
-      jumped = performance.now()
-      echo.seekTo(at + 0.3, true)
-      echo.playVideo()
-    }, CHECK_MS)
-    return () => clearInterval(timer)
-  }, [echo, leader, playing])
-
-  return live && playing
+  return lit && wanted
 }

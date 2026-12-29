@@ -281,7 +281,7 @@ test('files come with their headers, and nothing else answers', async () => {
   for (const answer of [page, nothing, here]) assert.equal(answer.headers.get('x-content-type-options'), 'nosniff', answer.url)
 })
 
-test('the page runs its own scripts and YouTube, and nothing that was slipped in', async () => {
+test('the page runs its own scripts and nothing that was slipped in', async () => {
   const page = await fetch(`http://localhost:${port}/`)
   const html = await page.text()
   const policy = new Map((page.headers.get('content-security-policy') ?? '').split('; ').map((rule) => [rule.split(' ')[0], rule.split(' ').slice(1)]))
@@ -289,7 +289,7 @@ test('the page runs its own scripts and YouTube, and nothing that was slipped in
   for (const closed of ['base-uri', 'form-action', 'frame-ancestors']) assert.deepEqual(policy.get(closed), ["'none'"], closed)
   const own = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map(([, code = '']) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
   assert.equal(own.length, 1)
-  assert.deepEqual(policy.get('script-src'), ["'self'", ...own, 'https://www.youtube.com/iframe_api', 'https://www.youtube.com/s/player/'])
+  assert.deepEqual(policy.get('script-src'), ["'self'", ...own])
   // no wildcard, no plain http and nothing that lets words become code
   for (const [rule, sources = []] of policy)
     for (const source of sources)
@@ -502,6 +502,8 @@ test('films come in pieces, the way Safari asks for them', async () => {
   assert.equal(two.headers.get('content-range'), `bytes 0-1/${whole.length}`)
   assert.match(two.headers.get('content-type') ?? '', /video\/mp4/)
   assert.match(two.headers.get('cache-control') ?? '', /immutable/)
+  const middle = new Uint8Array(await (await fetch(film, { headers: { range: 'bytes=5000-90000' } })).arrayBuffer())
+  assert.deepEqual(middle, whole.slice(5000, 90001))
   const end = new Uint8Array(await (await fetch(film, { headers: { range: `bytes=${whole.length - 10}-` } })).arrayBuffer())
   assert.deepEqual(end, whole.slice(-10))
   assert.equal((await fetch(film, { headers: { range: `bytes=${whole.length}-` } })).status, 416)

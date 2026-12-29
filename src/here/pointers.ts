@@ -7,7 +7,7 @@ const SHOWN = 60
 const COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac']
 
 const SHAPE =
-  '<svg viewBox="0 0 16 16" width="20" height="20"><path d="M1.5 1.5 6.2 14l2.2-5.6L14 6.2Z" stroke="#161618" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+  '<svg viewBox="0 0 16 16" width="20" height="20"><path d="M1.5 1.5 6.2 14l2.2-5.6L14 6.2Z" stroke="#0f0f11" stroke-width="1.5" stroke-linejoin="round"/></svg>'
 
 const colourOf = (id: number) => COLORS[id % COLORS.length] ?? ''
 

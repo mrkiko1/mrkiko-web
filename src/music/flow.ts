@@ -1,3 +1,5 @@
+import type { Beat } from './beat'
+
 /** The fluid behind the top of the page. */
 export type Flow = { show(glow: string): void; play(playing: boolean, live: boolean): void; stop(): void }
 
@@ -5,8 +7,15 @@ export type Flow = { show(glow: string): void; play(playing: boolean, live: bool
 const FRAMES = 24
 // how long one song's colours take to turn into the next one's, in seconds
 const BLEND = 1.6
-// how strong it is: any more and the line under the name gets hard to read. A moving video brings most of the light itself.
-const [REST, PLAYING, LIVE] = [0.26, 0.32, 0.1]
+// how strong it is: faint until the song moves it. A moving video brings light of its own.
+const [REST, PLAYING, LIVE, HIT] = [0.24, 0.26, 0.12, 0.6]
+// how fast each part of the sound comes up and dies away, per second: [bass, middle, top, pitch]
+const RISE = [35, 9, 25, 3]
+const FALL = [4.5, 2.5, 6, 2]
+// the flow takes longer to gather speed from the bass and to lose it
+const SURGE = 1.8
+// this soft, half the pixels look the same and cost a quarter
+const SCALE = 0.5
 
 const vertex = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }'
 
@@ -14,10 +23,12 @@ const fragment = `
 precision highp float;
 uniform vec2 size;
 uniform float time, blend, strength;
+// what the song sounds like: bass, middle, top and pitch
+uniform vec4 sound;
 uniform sampler2D before, now;
 
-// the page's own colour, #161618
-const vec3 page = vec3(22., 22., 24.) / 255.;
+// the page's own colour, #0f0f11
+const vec3 page = vec3(15., 15., 17.) / 255.;
 
 float grain(vec2 at) { return fract(52.9829189 * fract(dot(at, vec2(.06711056, .00583715)))); }
 
@@ -31,25 +42,60 @@ vec3 cover(sampler2D from, vec2 at) {
   return sum / 4.;
 }
 
+// a curtain of light hanging across the page, thin above and trailing below, as an aurora does
+float curtain(vec2 at, float level, float waves, float drift) {
+  float line = level + .07 * sin(at.x * waves + drift) + .04 * sin(at.x * waves * 2.3 - drift * 1.4);
+  float away = at.y - line;
+  float glow = exp(-away * away / (away > 0. ? .012 : .0035));
+  // rays that stand in it and wander
+  // the top of the sound makes them shimmer
+  float deep = .2 + .35 * sound.z;
+  return glow * (1. - deep + deep * sin(at.x * 23. + sin(at.x * 7. + drift * 2.) * 2.));
+}
+
 void main() {
-  vec2 place = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 place = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / ${SCALE.toFixed(2)};
+  vec2 full = size / ${SCALE.toFixed(2)};
+  vec2 unit = place / full;
   // on phones it is as tall as it is wide, on wide screens it only gets wider
-  vec2 flow = vec2((place.x - size.x * .5) / 620., place.y / 520.) * 1.7;
+  vec2 flow = vec2((place.x - full.x * .5) / 620., place.y / 520.) * 1.7;
   // every fold bends the next one, which is what makes it move like a fluid
   for (float i = 1.; i < 5.; i++) {
     flow.x += .62 / i * sin(i * 1.35 * flow.y + time * .31 + i * 1.7);
     flow.y += .52 / i * cos(i * 1.15 * flow.x + time * .23 + i * 2.3);
   }
   vec2 at = .5 + .4 * sin(flow * vec2(.9, 1.1));
-  vec3 color = mix(cover(before, at), cover(now, at), blend);
+  // a second place in the cover, far from the first, so two of its colours meet instead of averaging into one.
+  // The higher the song sounds, the more the second one takes over.
+  vec2 other = .5 + .4 * sin(flow.yx * vec2(1.2, .8) + 2.4);
+  float share2 = smoothstep(.2, .8, .5 + .5 * sin(flow.x * .8 - flow.y * .6 + time * .11) + (sound.w - .5) * .6);
+  vec3 first = mix(cover(before, at), cover(now, at), blend);
+  vec3 second = mix(cover(before, other), cover(now, other), blend);
+  // richer than the cover: thin light over a dark page turns grey otherwise
+  first = clamp(mix(vec3(dot(first, vec3(.2126, .7152, .0722))), first, 1.7), 0., 1.);
+  second = clamp(mix(vec3(dot(second, vec3(.2126, .7152, .0722))), second, 1.7), 0., 1.);
 
-  // its lower edge drifts with the fluid instead of ending on a line
-  float down = place.y / size.y + .1 * sin(flow.x * 1.1) - .05 * cos(flow.y * 1.3);
-  float left = 1. - smoothstep(0., .92, down);
-  left *= left * (1. - smoothstep(.75, 1., place.y / size.y));
-  float swell = .72 + .28 * sin(flow.x + flow.y * .8);
+  // one long fade from the top to nothing at the foot of the screen, its edge drifting with the fluid
+  float down = unit.y + .08 * sin(flow.x * 1.1) - .04 * cos(flow.y * 1.3);
+  float left = 1. - smoothstep(0., .95, down);
+  left *= left * (1. - smoothstep(.8, 1., unit.y));
+  // folds of light and dark, not one even wash
+  float swell = .45 + .55 * smoothstep(-1., 1., sin(flow.x * 1.3 + flow.y * .9));
+  vec3 light = mix(first, second, share2) * left * swell * strength;
 
-  vec3 light = color * left * swell * strength;
+  // the bass blooms out of the top edge
+  vec2 from = vec2((unit.x - .5) * full.x / full.y, unit.y + .08);
+  light += first * exp(-dot(from, from) * (9. - 5. * sound.x)) * sound.x * .22;
+  // two curtains rise and brighten with the middle, higher up the higher the song sounds
+  vec2 sky = vec2(place.x / 900., unit.y);
+  float fade = 1. - smoothstep(.25, .75, unit.y);
+  light += second * curtain(sky, .26 - .1 * sound.w, 4.2, time * .5) * fade * (.14 + .55 * sound.y);
+  light += first * curtain(sky + 1.7, .4 - .12 * sound.w, 3.1, -time * .37) * fade * (.09 + .42 * sound.y);
+
+  // bright colours level off before the line under the name, grey on top of them, gets hard to read
+  float bright = dot(light, vec3(.2126, .7152, .0722));
+  float over = max(bright - .09, 0.);
+  light *= (min(bright, .09) + over / (1. + over / .09)) / max(bright, .001);
   vec3 lit = page + light * (1. - page);
   // a dark screen has too few shades for this, and rounding them would draw stripes, so every pixel is rounded a little differently
   float share = smoothstep(0., .012, max(light.r, max(light.g, light.b)));
@@ -58,7 +104,7 @@ void main() {
 }`
 
 /** Draws into a canvas for as long as it can be seen. Without WebGL the page just stays grey, and under reduced motion it stands still. */
-export function startFlow(canvas: HTMLCanvasElement): Flow | null {
+export function startFlow(canvas: HTMLCanvasElement, beat: { current: Beat }): Flow | null {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' })
   const program = gl?.createProgram()
   if (!gl || !program) return null
@@ -86,7 +132,7 @@ export function startFlow(canvas: HTMLCanvasElement): Flow | null {
   gl.bindAttribLocation(program, 0, 'p')
   gl.vertexAttribPointer(gl.getAttribLocation(program, 'p'), 2, gl.FLOAT, false, 0, 0)
   const uniform = (name: string) => gl.getUniformLocation(program, name)
-  const [size, time, blend, strength] = ['size', 'time', 'blend', 'strength'].map(uniform)
+  const [size, time, blend, strength, sound] = ['size', 'time', 'blend', 'strength', 'sound'].map(uniform)
 
   const textures = [gl.createTexture(), gl.createTexture()]
   for (const texture of textures) {
@@ -104,6 +150,8 @@ export function startFlow(canvas: HTMLCanvasElement): Flow | null {
   let blended = 1
   let speed = 1
   let bright = 0
+  const heard = [0, 0, 0, 0]
+  let surge = 0
   let playing = false
   let target = REST
   let seen = true
@@ -112,7 +160,7 @@ export function startFlow(canvas: HTMLCanvasElement): Flow | null {
   let wanted = ''
 
   const draw = () => {
-    const [width, height] = [canvas.clientWidth, canvas.clientHeight]
+    const [width, height] = [Math.round(canvas.clientWidth * SCALE), Math.round(canvas.clientHeight * SCALE)]
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width
       canvas.height = height
@@ -121,7 +169,8 @@ export function startFlow(canvas: HTMLCanvasElement): Flow | null {
     gl.uniform2f(size ?? null, width, height)
     gl.uniform1f(time ?? null, clock)
     gl.uniform1f(blend ?? null, blended * blended * (3 - 2 * blended))
-    gl.uniform1f(strength ?? null, bright)
+    gl.uniform1f(strength ?? null, bright + (heard[0] ?? 0) * HIT)
+    gl.uniform4f(sound ?? null, heard[0] ?? 0, heard[1] ?? 0, heard[2] ?? 0, heard[3] ?? 0)
     for (const [unit, texture] of textures.entries()) {
       gl.activeTexture(gl.TEXTURE0 + unit)
       gl.bindTexture(gl.TEXTURE_2D, texture)
@@ -131,13 +180,22 @@ export function startFlow(canvas: HTMLCanvasElement): Flow | null {
   const step = (now: number) => {
     frame = seen ? requestAnimationFrame(step) : 0
     const seconds = (now - last) / 1000
-    if (seconds < 0.8 / FRAMES) return
+    // a hit is quick, and needs every frame to feel on time
+    if (seconds < 0.8 / (playing ? 60 : FRAMES)) return
     last = now
     const passed = Math.min(seconds, 0.1)
     const ease = 1 - Math.exp(-1.6 * passed)
     speed += ((playing ? 1.9 : 1) - speed) * ease
     bright += (target - bright) * ease
-    clock += passed * speed
+    const next = (playing && beat.current?.()) || [0, 0, 0, 0]
+    for (const [i, value] of next.entries()) {
+      const was = heard[i] ?? 0
+      heard[i] = was + (value - was) * (1 - Math.exp(-((value > was ? RISE[i] : FALL[i]) ?? 1) * passed))
+    }
+    surge += (next[0] - surge) * (1 - Math.exp(-SURGE * passed))
+    // the video's light beats along (light.css)
+    canvas.parentElement?.style.setProperty('--beat', (heard[0] ?? 0).toFixed(2))
+    clock += passed * speed * (1 + 1.6 * surge)
     blended = Math.min(1, blended + passed / BLEND)
     draw()
   }

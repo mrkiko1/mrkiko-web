@@ -16,10 +16,15 @@ export type Controls = {
   toggle: () => void
   back: () => void
   next: () => void
+  /** The slider on its way somewhere. */
+  scrub: (to: number) => void
   seek: (to: number) => void
   setVolume: (to: number) => void
   setMuted: (muted: boolean) => void
 }
+
+/** The square buttons in a corner: 12px inside a card, so the card's inner corner. */
+export const square = 'corner-apple flex size-10 shrink-0 items-center justify-center [--corner:var(--corner-inner)] hover:bg-white/10 pointer-coarse:size-11'
 
 const button =
   'flex size-12 shrink-0 items-center justify-center rounded-full [transition:scale_320ms_var(--ease-pop),background-color_200ms] hover:bg-white/10 active:scale-86 active:bg-white/20 active:[transition:scale_120ms_ease-out,background-color_60ms]'
@@ -32,7 +37,7 @@ export function Transport({ controls, small, className }: { controls: Controls; 
       <Tip label="Back" aria-keyshortcuts="ArrowLeft" className={cn(button, size)} onClick={back}>
         <SkipGlyph back presses={presses.back} />
       </Tip>
-      <Tip label={playing ? 'Pause' : waiting ? 'Loading' : 'Play'} aria-keyshortcuts="Space" className={cn(button, small ? size : 'size-14')} onClick={toggle}>
+      <Tip label={playing ? 'Pause' : waiting ? 'Loading' : 'Play'} aria-keyshortcuts="Space" className={cn(button, size)} onClick={toggle}>
         <PlayGlyph state={waiting ? 'wait' : playing ? 'pause' : 'play'} />
       </Tip>
       <Tip label="Next" aria-keyshortcuts="ArrowRight" className={cn(button, size)} onClick={next}>
@@ -42,8 +47,8 @@ export function Transport({ controls, small, className }: { controls: Controls; 
   )
 }
 
-export function Position({ controls: { time, length, seek } }: { controls: Controls }): ReactNode {
-  return <Slider label="Position in the song" value={Math.min(time, length)} max={length} step={0.1} onValueChange={seek} />
+export function Position({ controls: { time, length, scrub, seek } }: { controls: Controls }): ReactNode {
+  return <Slider label="Position in the song" value={Math.min(time, length)} max={length} step={0.1} onValueChange={scrub} onValueCommitted={seek} />
 }
 
 export function Mute({ controls: { muted, volume, setMuted }, className }: { controls: Controls; className?: string }) {

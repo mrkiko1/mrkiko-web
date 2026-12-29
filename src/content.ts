@@ -18,6 +18,8 @@ export type Content = {
   contacts: Contact[]
   /** Sixteen logos fill the row, and phones show two rows of eight. */
   stack: LogoName[]
+  /** A few paragraphs about you, above the music. */
+  about?: string[]
   homelab?: Homelab
   sections: { title: string; projects: Project[] }[]
 }
@@ -30,6 +32,8 @@ export type Homelab = {
   /** A small chip next to the name. */
   note?: string
   parts: { name: string; lines: string[]; detail?: string }[]
+  /** One line under the parts about what changes next. */
+  plan?: string
   logos: LogoName[]
 }
 

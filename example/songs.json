@@ -1,22 +1,40 @@
 [
   {
-    "title": "Night Owl",
-    "artist": "Broke For Free",
-    "seconds": 201,
-    "accent": "#f0b446",
-    "glow": "data:image/webp;base64,UklGRigBAABXRUJQVlA4IBwBAAAwCgCdASowADAAPjESh0KiIQx1m34QAYJZgC1GsI5n7N5kVcfuG05GNVvwQcZMEbVr9rx28GUBDPwyi8u1ad1fRJCjaq9eH+Qi2PEtlOa0mBYyZ4RHPvIhcAAA4doo4e8LYPgJc0R3/Pq0Kgf/1CPj2mL//5Z8EePx5iTH62Nzs3g8R7Brgdp8MqfrtkMRSCH1j4SlYfdQ+nPll1C5H7dM3bQFsQtY/uwD9+UwXiJ2U900UrAW3ORovkGTyz5rTpV257tfPvqsf03VJB1+ZbVXRT50T9W6IUcQAHLRnsNvGgwEwtGukLzRe8j7sUZsj1WE+H38428hDFOFTvjgQklCCgN7FIb0DMIMvvRGMDH1g0pn3hKIiGvGb/AAAA==",
-    "link": "https://open.spotify.com/search/Broke%20For%20Free%20Night%20Owl",
-    "youtube": "9oKl99PEbHw",
-    "moves": true
+    "title": "First song",
+    "artist": "Your favourite band",
+    "seconds": 24,
+    "accent": "#f0ad4d",
+    "glow": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAABQBQCdASowADAAPjEUh0KiIQuKzBABglADsAfiT+GdYB//9YAAoLDgAonAwL8u4YA+1AAA/vNviCADUP//8d0fHdByx/0rb///cN9ADOh/hyQKmYLcC9hS4O69n/IwbGXjkAK7U/ug4eLw49PwxSUEuVRsmlFwi/hFBQnNxhh7QAAA",
+    "link": "https://open.spotify.com/",
+    "id": "first",
+    "moves": false,
+    "type": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "parts": [
+      0,
+      4.04,
+      8.081,
+      12.121,
+      16.161,
+      20.201
+    ]
   },
   {
-    "title": "Something Elated",
-    "artist": "Broke For Free",
-    "seconds": 235,
-    "accent": "#ededef",
-    "glow": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAACwBACdASowADAAPjEYiUOiIaETlJAgAwS0gAAa9H9NqCj4hef8PgpisJJ8XAAAAP7yzboktWSfLKu/0fJIwMgPcIFrxYzi3DWlGTJZ+WbmlWswJQWd/MiXAhoFQAAA",
-    "link": "https://open.spotify.com/search/Broke%20For%20Free%20Something%20Elated",
-    "youtube": "S9qeN37Hx8s",
-    "moves": false
+    "title": "Second song",
+    "artist": "Your favourite band",
+    "seconds": 24,
+    "accent": "#51adf0",
+    "glow": "data:image/webp;base64,UklGRrwAAABXRUJQVlA4ILAAAADwBgCdASowADAAPjESiEKiISEY7M0AIAMEsZ72OD+A2u6AAHihEMen4q/iAAVBmYb+OadvxsAWtW1xDunS1WgwAP6D1PV3+DGI8+BJSP/uye/uyX/Jp//DlOEt+HKf6FR7tLci/0DZinYKTVddI/X7P4+cKl/ocSBP0tGf5/6GpRs6XSMr9lMxw5OVR+nY9rRJEqWDiCecX3cL+HNXaDkMEdGYx9LPwJrqKcaIgQtIAA==",
+    "link": "https://open.spotify.com/",
+    "id": "second",
+    "moves": false,
+    "type": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "parts": [
+      0,
+      4.04,
+      8.081,
+      12.121,
+      16.161,
+      20.201
+    ]
   }
 ]

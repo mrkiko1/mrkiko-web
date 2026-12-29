@@ -146,11 +146,50 @@ export async function prepare(cover: Uint8Array) {
   const small = await sample(cover, GLOW)
   const soft = await new Bun.Image(png(glow(small, GLOW / 14))).webp({ quality: 90 }).bytes()
   return {
-    // 200px on the page, sharp on every screen
-    sharp: await new Bun.Image(cover).resize(480, 480).avif({ quality: 65 }).bytes(),
+    // 200px on the page: clear there, and no larger
+    sharp: await new Bun.Image(cover).resize(300, 300).avif({ quality: 65 }).bytes(),
+    // only fetched when somebody expands the player
+    large: await new Bun.Image(cover).resize(640, 640).avif({ quality: 55 }).bytes(),
     accent: `#${accent(small)
       .map((channel) => channel.toString(16).padStart(2, '0'))
       .join('')}`,
     glow: `data:image/webp;base64,${Buffer.from(soft).toString('base64')}`,
   }
+}
+
+const slices = (samples: Float32Array, each: number) =>
+  Array.from({ length: Math.floor(samples.length / each) }, (_, i) => samples.subarray(i * each, (i + 1) * each))
+const loudness = (part: Float32Array) => Math.sqrt(part.reduce((sum, sample) => sum + sample * sample, 0) / part.length)
+/** The value that only this share of them stays under. */
+const rank = (all: number[], share: number) => [...all].sort((a, b) => a - b)[Math.floor(all.length * share)] ?? 0
+const byte = (share: number) => Math.round(255 * Math.min(1, Math.max(0, share)))
+
+// everything is measured against the song itself, so a quiet one moves the light as much as a loud one
+
+/**
+ * How hard the bass hits, from 0 to 255, once for every `each` samples of a song with only its low end left. A kick that
+ * jumps out of what came just before scores high; a bass that only holds its note stays low.
+ */
+export function punches(samples: Float32Array, each: number): Uint8Array {
+  const loud = slices(samples, each).map(loudness)
+  const jumps = loud.map((level, i) => {
+    const before = loud.slice(Math.max(0, i - 12), i)
+    return Math.max(0, level - (before.reduce((sum, one) => sum + one, 0) / (before.length || 1)) * 1.1)
+  })
+  const [jump, level] = [rank(jumps, 0.97) || 1, rank(loud, 0.97) || 1]
+  return Uint8Array.from(loud, (one, i) => byte(Math.max((jumps[i] ?? 0) / jump, (0.25 * one) / level)))
+}
+
+/** How loud one range of a song is, from 0 to 255, its usual murmur counting as nothing. */
+export function levels(samples: Float32Array, each: number): Uint8Array {
+  const loud = slices(samples, each).map(loudness)
+  const [floor, most] = [rank(loud, 0.2), rank(loud, 0.97)]
+  return Uint8Array.from(loud, (one) => byte((one - floor) / (most - floor || 1)))
+}
+
+/** How high a song sounds, from 0 to 255: how often its wave crosses the middle. */
+export function pitches(samples: Float32Array, each: number): Uint8Array {
+  const crossings = slices(samples, each).map((part) => part.reduce((sum, sample, i) => sum + (i && sample * (part[i - 1] ?? 0) < 0 ? 1 : 0), 0))
+  const [low, high] = [rank(crossings, 0.1), rank(crossings, 0.9)]
+  return Uint8Array.from(crossings, (one) => byte((one - low) / (high - low || 1)))
 }

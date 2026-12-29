@@ -41,7 +41,7 @@ export function Badges({ presence }: { presence: Presence | null }) {
       ))}
       {tag && (
         <Tip label={tag.label} className={`${target} px-1`}>
-          <span className="flex h-6 items-center gap-1 rounded-[6px] bg-card pr-1.5 pl-1 text-sm leading-none font-semibold">
+          <span className="flex h-6 items-center gap-1 rounded-[6px] bg-card/60 pr-1.5 pl-1 backdrop-blur-[6px] text-sm leading-none font-semibold">
             <img src={tag.image} alt="" width={16} height={16} className="size-4" />
             {tag.text}
           </span>

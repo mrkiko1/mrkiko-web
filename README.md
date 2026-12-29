@@ -20,14 +20,14 @@ One page about you, with music, live Discord status<br>and the cursors of everyb
 
 <table>
 <tr>
-<td width="33%" valign="top"><b>Music</b><br>Full songs, and the page glows in the colours of the cover or the video.</td>
+<td width="33%" valign="top"><b>Music</b><br>Your own songs, and the page glows in their colours and moves with the sound.</td>
 <td width="33%" valign="top"><b>Dock</b><br>The player follows you down the page.</td>
 <td width="33%" valign="top"><b>Visitors</b><br>Those who join see each other's cursors live. Off until they say yes.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><b>Discord</b><br>Your picture, badges, status and what you're up to, through <a href="https://github.com/Phineas/lanyard">Lanyard</a>.</td>
 <td width="33%" valign="top"><b>Projects</b><br>Pictures that turn into short films on hover.</td>
-<td width="33%" valign="top"><b>Intro</b><br>Your logos spin up while the page really loads, then land in place.</td>
+<td width="33%" valign="top"><b>Intro</b><br>Your picture and a spinner while the page really loads, then everything pops in.</td>
 </tr>
 </table>
 
@@ -54,10 +54,10 @@ cp -r example me
 <summary><b>Add your songs</b></summary>
 <br>
 
-A Spotify link for the title and cover, then the YouTube link that plays it. Repeat for more. No API key needed.
+A Spotify link for the title and cover, then a video or audio file of the song. Repeat for more. Needs ffmpeg, no API key. A video that moves is shown at 480p, a still one is left out and only the sound is kept. Use music you may put on your site.
 
 ```bash
-bun scripts/songs.ts "spotify link" "youtube link"
+bun scripts/songs.ts "spotify link" song.mp4
 ```
 
 </details>
@@ -66,7 +66,7 @@ bun scripts/songs.ts "spotify link" "youtube link"
 <summary><b>Add project films</b></summary>
 <br>
 
-One video in, a picture and two small films out. Needs ffmpeg. Use the name in `content.ts`.
+One video in, a picture and two small films out. Needs ffmpeg. Use the name in `content.ts`. A wide card needs `--poster 1224`, and `content.ts` takes the size of the picture.
 
 ```bash
 bun scripts/preview.ts video.mp4 name
@@ -96,13 +96,10 @@ Set a name and your domain in `wrangler.jsonc`, then:
 
 ```bash
 bunx wrangler login
-bunx moon run web:deploy
+bunx moon run web:deploy --force
 ```
 
 It only goes out if lint, types, tests and the build pass.
-
-> [!NOTE]
-> The player hides YouTube's own controls, which goes against YouTube's terms. Decide for yourself.
 
 ## License
 
@@ -110,4 +107,4 @@ It only goes out if lint, types, tests and the build pass.
 
 - The logos belong to their owners.
 - "Over" in the screenshots, cover included, belongs to PureSnow.
-- The two songs in `example/` and their covers are by [Broke For Free](https://brokeforfree.bandcamp.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The two songs in `example/` are made-up tones, there to be replaced by yours.

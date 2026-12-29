@@ -11,9 +11,9 @@ const networksOf = (request: Request) => networks(request.headers.get('cf-connec
 const no = (status: number, why: string) => new Response(why, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname, host } = new URL(request.url)
-    if (pathname.endsWith('.mp4')) return film(request, env.FILES)
+    if (pathname.endsWith('.mp4')) return film(request, env.FILES, ctx)
     if (pathname !== '/here') return no(404, 'Nothing here')
     if (request.headers.get('upgrade') !== 'websocket') return no(426, 'Expected a socket')
     // only its own page gets in, and while developing the one ORIGIN names
@@ -26,8 +26,11 @@ export default {
   },
 } satisfies ExportedHandler<Env>
 
+// how long each film is, by its etag: only files that exist get in, so it stays as small as the site
+const sizes = new Map<string, number>()
+
 /** Cloudflare sends files whole, and Safari doesn't play a film it can't get in pieces. */
-async function film(request: Request, files: Fetcher) {
+async function film(request: Request, files: Fetcher, ctx: ExecutionContext) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return no(405, 'Films can only be watched')
   const whole = await files.fetch(new Request(request.url, { method: request.method }))
   const headers = new Headers(whole.headers)
@@ -35,14 +38,51 @@ async function film(request: Request, files: Fetcher) {
   headers.set('accept-ranges', 'bytes')
   const range = request.headers.get('range')
   if (!range || request.method !== 'GET') return new Response(whole.body, { status: 200, headers })
-  // the largest film is a good megabyte
-  const bytes = await whole.arrayBuffer()
-  const part = piece(range, bytes.byteLength)
-  if (part === null) return new Response(bytes, { status: 200, headers })
-  if (part === 'outside') return new Response(null, { status: 416, headers: { 'content-range': `bytes */${bytes.byteLength}` } })
-  headers.set('content-range', `bytes ${part.from}-${part.to}/${bytes.byteLength}`)
-  headers.delete('content-length')
-  return new Response(bytes.slice(part.from, part.to + 1), { status: 206, headers })
+  if (!whole.body) return new Response(null, { status: 200, headers })
+  const tag = headers.get('etag') ?? request.url
+  let size = sizes.get(tag)
+  let body = whole.body
+  if (!size) {
+    // the files don't say how long they are, so the first piece asked of one counts it through
+    size = await count(body)
+    sizes.set(tag, size)
+    const again = await files.fetch(new Request(request.url))
+    if (!again.body) return again
+    body = again.body
+  }
+  const part = piece(range, size)
+  if (part === null) return new Response(body, { status: 200, headers })
+  if (part === 'outside') {
+    await body.cancel()
+    return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
+  }
+  headers.set('content-range', `bytes ${part.from}-${part.to}/${size}`)
+  // a stream of a known length, so the answer says how long it is
+  const { readable, writable } = new FixedLengthStream(part.to - part.from + 1)
+  ctx.waitUntil(cut(body, part, writable).catch(() => {})) // the player hung up
+  return new Response(readable, { status: 206, headers })
+}
+
+async function count(file: ReadableStream<Uint8Array>) {
+  let size = 0
+  for await (const chunk of file) size += chunk.length
+  return size
+}
+
+/** Passes on the bytes from `from` to `to`, a chunk at a time: a song with its video is far too large to hold. */
+async function cut(whole: ReadableStream<Uint8Array>, { from, to }: { from: number; to: number }, into: WritableStream<Uint8Array>) {
+  const writer = into.getWriter()
+  const reader = whole.getReader()
+  let at = 0
+  while (at <= to) {
+    const { done, value } = await reader.read()
+    if (done) break
+    const [start, end] = [Math.max(0, from - at), Math.min(value.length, to + 1 - at)]
+    at += value.length
+    if (start < end) await writer.write(value.subarray(start, end))
+  }
+  await reader.cancel()
+  await writer.close()
 }
 
 /** What a socket carries with it while the room sleeps. */
