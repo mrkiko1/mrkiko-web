@@ -1,5 +1,6 @@
 // Turns a video into a project's preview in previews/ of me/ (or example/): a picture, and the short silent film it becomes on hover.
-//   bun scripts/preview.ts <video> <name> [--width 800] [--start 0.8] [--fade 0.4] [--quality 36]
+//   bun scripts/preview.ts <video> <name> [--width 800] [--poster 600] [--start 0.8] [--fade 0.4] [--quality 36]
+// --width is the film's, --poster the picture's: 1.5 times the width it shows at on a desktop.
 // The film starts at --start, which is also the picture, and what came before moves to its end, so it loops. --fade softens that seam.
 // Needs ffmpeg with SVT-AV1 and x265, which is what Homebrew installs.
 import { execFileSync } from 'node:child_process'
@@ -12,15 +13,23 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     width: { type: 'string', default: '800' },
+    poster: { type: 'string', default: '600' },
     start: { type: 'string', default: '0' },
     fade: { type: 'string', default: '0' },
     quality: { type: 'string', default: '36' },
   },
 })
 const [video, name] = positionals
-const [width, start, fade, quality] = [values.width, values.start, values.fade, values.quality].map(Number) as [number, number, number, number]
+const [width, poster, start, fade, quality] = [values.width, values.poster, values.start, values.fade, values.quality].map(Number) as [
+  number,
+  number,
+  number,
+  number,
+  number,
+]
 if (!video || !name || !/^[a-z]+$/.test(name)) throw new Error('Give a video and a name in small letters')
-if (![width, start, fade, quality].every(Number.isFinite) || width < 200 || width > 2000) throw new Error('--width takes 200 to 2000, the others take numbers')
+if (![width, poster, start, fade, quality].every(Number.isFinite) || [width, poster].some((side) => side < 200 || side > 2000))
+  throw new Error('--width and --poster take 200 to 2000, the others take numbers')
 
 const run = (tool: string, args: string[]) => execFileSync(tool, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
 const ask = (entry: string) => run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', entry, '-of', 'csv=p=0', video]).trim()
@@ -84,7 +93,7 @@ run('ffmpeg', [
   '-frames:v',
   '1',
   '-vf',
-  even,
+  `${even},scale=${poster}:-2:flags=lanczos`,
   '-c:v',
   'libsvtav1',
   '-preset',
