@@ -3,7 +3,7 @@ import type { Homelab as HomelabType } from './content'
 import { Stack } from './logos'
 import { Section } from './section'
 
-export function Homelab({ name, note, parts, logos }: HomelabType) {
+export function Homelab({ name, note, parts, plan, logos }: HomelabType) {
   return (
     <Section title="Homelab">
       <article className="flex sm:col-span-2">
@@ -28,6 +28,7 @@ export function Homelab({ name, note, parts, logos }: HomelabType) {
                 </div>
               ))}
             </dl>
+            {plan && <p className="mt-3">{plan}</p>}
             <CardFooter>
               <Stack label="Hardware by" names={logos} size={22} className="-ml-1.5" tipClassName="h-9 px-1.5 pointer-coarse:h-11" />
             </CardFooter>
